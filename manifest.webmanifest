@@ -1,0 +1,20 @@
+{
+  "name": "SpeakUp English 8 – Phòng luyện nói với giáo viên ảo",
+  "short_name": "SpeakUp 8",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fdf2ff",
+  "theme_color": "#7b3fe4",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
