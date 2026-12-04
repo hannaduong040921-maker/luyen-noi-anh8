@@ -9,6 +9,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#5a3d99">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SpeakUp 8">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
 :root{
   --p:#5a3d99;--p-d:#46307a;--p-l:#efeaf8;--p2:#8a2be2;--g:#43a047;--g-d:#2e7d32;--o:#f39c12;--r:#e53935;--b:#1e88e5;
@@ -21,13 +24,13 @@ button{font-family:inherit;cursor:pointer}
 .hidden{display:none!important}
 .app{max-width:760px;margin:0 auto;min-height:100vh;background:var(--bg);position:relative}
 /* thanh tiêu đề */
-.top{position:sticky;top:0;z-index:20;height:56px;background:#fff;display:flex;align-items:center;gap:6px;padding:0 8px;box-shadow:0 1px 0 var(--line)}
+.top{position:sticky;top:0;z-index:20;height:calc(56px + env(safe-area-inset-top,0px));padding-top:env(safe-area-inset-top,0px)!important;background:#fff;display:flex;align-items:center;gap:6px;padding:0 8px;box-shadow:0 1px 0 var(--line)}
 .top h1{flex:1;text-align:center;margin:0;font-size:19px;font-weight:600;color:var(--p);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ib{width:42px;height:42px;border:0;background:none;border-radius:50%;display:grid;place-items:center;color:var(--p)}
 .ib:active{background:var(--p-l)}
 .ib svg{width:24px;height:24px}
 /* tab */
-.tabs{display:flex;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:56px;z-index:15}
+.tabs{display:flex;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:calc(56px + env(safe-area-inset-top,0px));z-index:15}
 .tabs button{flex:1;border:0;background:none;padding:13px 2px;font-size:13px;font-weight:600;letter-spacing:0;white-space:nowrap;color:#9a8fbf;border-bottom:3px solid transparent;text-transform:uppercase}
 .tabs button.on{color:var(--p);border-bottom-color:var(--p)}
 .filter{display:flex;align-items:center;justify-content:center;gap:8px;background:#e9e8ee;color:#555;font-size:14px;font-weight:600;padding:9px 12px}
@@ -73,7 +76,7 @@ table.pr td:first-child{font-weight:700;color:var(--p);white-space:nowrap;width:
 .struct li{margin:4px 0}
 /* PHÒNG THI */
 .exam{padding-bottom:178px}
-.video{position:sticky;top:56px;z-index:10;aspect-ratio:16/9;max-height:42vh;width:100%;background:#eceaf2;overflow:hidden;border-bottom:1px solid var(--line)}
+.video{min-height:200px;position:sticky;top:calc(56px + env(safe-area-inset-top,0px));z-index:10;aspect-ratio:16/9;max-height:42vh;width:100%;background:#eceaf2;overflow:hidden;border-bottom:1px solid var(--line)}
 .video .wall{position:absolute;inset:0;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='70'%3E%3Ctext x='10' y='40' font-family='Segoe UI,Arial' font-size='15' font-weight='700' fill='%235a3d99' fill-opacity='.10'%3ESpeakUp 8%3C/text%3E%3C/svg%3E");}
 .video svg.ex8{position:absolute;left:50%;bottom:0;transform:translateX(-50%);height:96%}
 .mouth{transform-box:fill-box;transform-origin:center}
@@ -83,15 +86,15 @@ table.pr td:first-child{font-weight:700;color:var(--p);white-space:nowrap;width:
 @keyframes chop{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
 .eye{transform-box:fill-box;transform-origin:center}
 .scene{position:absolute;inset:0;background:linear-gradient(160deg,#2d1f52,#5a3d99);display:flex;align-items:center;justify-content:center}
-.scene .em{font-size:clamp(64px,18vw,128px)}
+.scene .em{font-size:clamp(96px,30vw,180px)}
 .scene .em.pop{animation:pop .5s ease}
 @keyframes pop{from{transform:scale(.5);opacity:0}to{transform:scale(1);opacity:1}}
-.scene .vt{position:absolute;top:8px;left:12px;right:12px;color:#ffe9a8;font-weight:700;font-size:14px}
-.scene .cap{position:absolute;left:10px;right:10px;bottom:16px;text-align:center;color:#fff;font-size:17px;line-height:1.35;background:rgba(0,0,0,.55);border-radius:8px;padding:4px 8px}
+.scene .vt{position:absolute;top:8px;left:12px;right:150px;color:#ffe9a8;font-weight:700;font-size:16px}
+.scene .cap{position:absolute;left:8px;right:8px;bottom:12px;text-align:center;color:#fff;font-size:clamp(17px,4.6vw,22px);line-height:1.35;background:rgba(0,0,0,.55);border-radius:8px;padding:4px 8px}
 .scene .vp{position:absolute;left:0;bottom:0;height:5px;background:#ffc83d;width:0;transition:width .4s}
 .scene .play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:58px;color:#fff;background:rgba(0,0,0,.25)}
 .vtools{position:absolute;right:8px;top:8px;display:flex;gap:6px;z-index:3}
-.vtools button{border:0;border-radius:14px;padding:5px 10px;font-size:13px;font-weight:600;background:rgba(255,255,255,.92);color:var(--p)}
+.vtools button{border:0;border-radius:16px;padding:8px 12px;font-size:15px;font-weight:600;background:rgba(255,255,255,.92);color:var(--p)}
 .vtools button.on{background:var(--p);color:#fff}
 .ptitle{text-align:center;font-weight:700;color:var(--p);padding:10px 8px 4px;font-size:16px}
 .psub{text-align:center;color:var(--mut);font-size:13px;margin-bottom:6px}
@@ -167,7 +170,7 @@ textarea.notes{width:100%;min-height:70px;margin-top:8px;border:1px solid var(--
 /* ngăn kéo cài đặt */
 .drawer{position:fixed;inset:0;z-index:50;background:rgba(20,10,40,.45)}
 .drawer .pn{position:absolute;left:0;top:0;bottom:0;width:min(330px,88vw);background:#fff;overflow:auto;padding:0 0 20px}
-.drawer .hd{background:var(--p);color:#fff;padding:22px 16px 16px}
+.drawer .hd{background:var(--p);color:#fff;padding:calc(22px + env(safe-area-inset-top,0px)) 16px 16px}
 .drawer .hd b{font-size:18px}
 .drawer .it{padding:12px 16px;border-bottom:1px solid var(--line);font-size:15px}
 .drawer label{display:flex;gap:10px;align-items:flex-start}
@@ -177,7 +180,7 @@ textarea.notes{width:100%;min-height:70px;margin-top:8px;border:1px solid var(--
 .modal .bx{background:#fff;border-radius:14px;max-width:380px;width:100%;padding:18px;text-align:center}
 .modal .bx p{line-height:1.5}
 /* đăng nhập */
-.login{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 18px;background:linear-gradient(170deg,#efe9fb,#f7f5fc 60%)}
+.login{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(24px + env(safe-area-inset-top,0px)) 18px 24px;background:linear-gradient(170deg,#efe9fb,#f7f5fc 60%)}
 .login .lg{width:100%;max-width:380px;background:#fff;border-radius:16px;box-shadow:0 6px 24px rgba(60,30,120,.12);padding:26px 22px;text-align:center}
 .login .logo{width:72px;height:72px;margin:0 auto 6px}
 .login h1{margin:4px 0 2px;color:var(--p);font-size:22px}
@@ -223,6 +226,7 @@ table.tb th:first-child{text-align:left;position:sticky;left:0;background:#fff}
   <div class="top">
     <button class="ib" id="btnMenu" aria-label="Cài đặt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <h1>SpeakUp English 8</h1>
+    <button class="ib" id="btnHomeLogout" aria-label="Đăng xuất" title="Đăng xuất"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg></button>
     <button class="ib" id="btnInfo" aria-label="Hướng dẫn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button>
   </div>
   <div class="tabs" id="homeTabs"><button class="on" data-t="units">Bài luyện theo Unit</button><button data-t="mock">Đề thi thử</button></div>
@@ -243,6 +247,7 @@ table.tb th:first-child{text-align:left;position:sticky;left:0;background:#fff}
     </div>
     <div class="card">
       <h2>🎙️ Kiểm tra thiết bị</h2>
+      <p class="mut" id="iosTip" style="display:none">📱 <b>iPhone:</b> gạt tắt chế độ im lặng (nút gạt bên hông máy) và tăng âm lượng để nghe được giáo viên ảo.</p>
       <p class="mut">Ngồi nơi yên tĩnh, đeo tai nghe có micro nếu có. Trình duyệt hỏi quyền micro thì chọn <b>Cho phép</b>. Khi đang thi không tải lại trang, không đổi tab.</p>
       <div class="row"><button class="btn w" id="btnMic">Thử micro (nói 3 giây)</button><span class="mut" id="micMsg"></span></div>
       <audio id="micPlay" controls class="hidden" style="width:100%;margin-top:8px"></audio>
@@ -623,14 +628,20 @@ function prepare(ex){
 /* ---------- GIỌNG ĐỌC ---------- */
 let voices=[]; function loadVoices(){voices=speechSynthesis.getVoices()} if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
 function pickVoice(lang){const L=voices.filter(v=>v.lang&&v.lang.replace('_','-').toLowerCase().startsWith(lang.toLowerCase()));return L.find(v=>/natural|online|google|neural/i.test(v.name))||L[0]||voices.find(v=>/^en/i.test(v.lang))||null}
+const IS_IOS=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+/* Safari iPhone chỉ cho phát giọng đọc sau một lần chạm tay: gọi hàm này NGAY trong sự kiện bấm */
+function unlockTTS(){try{if(!('speechSynthesis' in window))return;const u=new SpeechSynthesisUtterance(' ');u.volume=0.05;u.lang='en-GB';speechSynthesis.speak(u)}catch(e){}}
 function speak(text,anim=true){
   return new Promise(res=>{
     if(!('speechSynthesis' in window)){res();return}
-    speechSynthesis.cancel();
+    const busy=speechSynthesis.speaking||speechSynthesis.pending; speechSynthesis.cancel();
     const u=new SpeechSynthesisUtterance(text),lang=$('optVoice').value; u.lang=lang; const v=pickVoice(lang); if(v)u.voice=v; u.rate=parseFloat($('optRate').value);
     if(anim)$('examiner').classList.add('talking');
     let done=false; const fin=()=>{if(done)return;done=true;$('examiner').classList.remove('talking');res()};
-    u.onend=fin; u.onerror=fin; setTimeout(fin,2500+text.length*110); speechSynthesis.speak(u);
+    let started=false; u.onstart=()=>{started=true};
+    u.onend=fin; u.onerror=fin;
+    setTimeout(()=>{if(!started)fin()},6000); setTimeout(fin,6000+text.length*150);   /* phòng khi máy không báo kết thúc */
+    if(IS_IOS&&busy) setTimeout(()=>speechSynthesis.speak(u),150); else speechSynthesis.speak(u);
   });
 }
 function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)();const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(.25,c.currentTime);o.start();o.stop(c.currentTime+.25);setTimeout(()=>c.close(),500)}catch(e){}}
@@ -698,7 +709,7 @@ function bindPlay(root){
     if(playing&&playing.btn===b){playing.au.pause();b.innerHTML=ICON_PLAY;playing=null;return}
     if(playing){playing.au.pause();playing.btn.innerHTML=ICON_PLAY}
     const au=new Audio(a.url);au.onended=()=>{b.innerHTML=ICON_PLAY;playing=null};au.play();b.innerHTML=ICON_STOP;playing={au,btn:b}});
-  root.querySelectorAll('[data-redo]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.redo;show('scrExam');await runQuestion(i,true);buildReview();show('scrReview')});
+  root.querySelectorAll('[data-redo]').forEach(b=>b.onclick=async()=>{unlockTTS();const i=+b.dataset.redo;show('scrExam');await runQuestion(i,true);buildReview();show('scrReview')});
 }
 
 /* ---------- CHẠY ĐỀ ---------- */
@@ -861,10 +872,11 @@ document.querySelectorAll('#resTabs button').forEach(b=>b.onclick=()=>resTab(b.d
 $('btnMenu').onclick=()=>{$('aiStatus2').innerHTML=$('aiStatus').innerHTML;$('drawer').classList.remove('hidden')};
 $('drawer').onclick=e=>{if(e.target.id==='drawer')$('drawer').classList.add('hidden')};
 $('btnInfo').onclick=()=>modal('<b>Cách luyện</b><br>Chọn một Unit → đọc phần <b>Trước khi luyện</b> → <b>Bắt đầu thi</b>. Giáo viên ảo hỏi, nghe tiếng bíp thì nói. Xong cả bài bấm <b>Nộp bài làm</b> để xem điểm, lỗi cần sửa và bài mẫu.',[['Đã hiểu','',null]]);
-$('btnStart').onclick=()=>{exam.quit=false;runExam()};
+$('btnStart').onclick=()=>{unlockTTS();exam.quit=false;runExam()};
 $('btnDone').onclick=finishEarly; $('btnSkipPrep').onclick=finishEarly;
-$('btnRepeat').onclick=()=>{if(repeatsLeft<1||phase!=='asking'&&phase!=='prep')return;repeatsLeft--;$('btnRepeat').disabled=true;exam.repeatPromise=speak(exam.repeatText,exam.items[exam.idx].part!=='V')};
-$('btnReplay').onclick=async()=>{if(vidReplays<1||phase==='rec'||phase==='saving'||vidPlaying)return;vidReplays--;vidPlaying=playVideo(exam.curVideo);await vidPlaying;vidPlaying=null;setReplayBtn();setMsg('⏳ Chuẩn bị trả lời…')};
+$('btnRepeat').onclick=()=>{unlockTTS();if(repeatsLeft<1||phase!=='asking'&&phase!=='prep')return;repeatsLeft--;$('btnRepeat').disabled=true;exam.repeatPromise=speak(exam.repeatText,exam.items[exam.idx].part!=='V')};
+$('vPlay').onclick=()=>$('btnReplay').click();
+$('btnReplay').onclick=async()=>{unlockTTS();if(vidReplays<1||phase==='rec'||phase==='saving'||vidPlaying)return;vidReplays--;setReplayBtn();vidPlaying=playVideo(exam.curVideo);await vidPlaying;vidPlaying=null;setReplayBtn();setMsg('⏳ Chuẩn bị trả lời…')};
 $('btnCC').onclick=()=>{cc=!cc;$('btnCC').classList.toggle('on',cc);if($('vCap').textContent&&$('vPlay').classList.contains('hidden'))$('vCap').classList.toggle('hidden',!cc)};
 $('btnQuit').onclick=()=>modal('Em muốn thoát bài thi? Các câu đã ghi âm sẽ mất.',[['Ở lại làm tiếp','g',null],['Thoát','w',()=>{exam.quit=true;finishEarly();if('speechSynthesis' in window)speechSynthesis.cancel();buildHome();show('scrHome')}]]);
 $('btnSubmit').onclick=()=>{const miss=answers.filter(a=>!a||(a.dur||0)<2).length; const go=()=>{buildResult();show('scrResult')};
@@ -1024,11 +1036,13 @@ function exportCSV(){
 }
 
 /* khởi động */
-$('btnLogin').onclick=doLogin; $('lgPass').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
+$('btnLogin').onclick=()=>{try{if(IS_IOS)unlockTTS()}catch(e){};doLogin()};
+try{if(IS_IOS)document.getElementById('iosTip').style.display='block'}catch(e){} $('lgPass').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
 $('itLogout').onclick=()=>logout(false); $('itTeacher').onclick=()=>{$('drawer').classList.add('hidden');openTeacher('tTH')};
 document.querySelectorAll('#tTabs button').forEach(b=>b.onclick=()=>tTab(b.dataset.t));
 $('btnTPractice').onclick=()=>{if(!DATA){modal('Chưa có nội dung. Sang tab Nội dung để tải lên.',[['OK','',null]]);return}buildHome();show('scrHome')};
 $('btnTLogout').onclick=()=>logout(false);
+$('btnHomeLogout').onclick=()=>modal('Em muốn đăng xuất?',[['Ở lại','g',null],['Đăng xuất','w',()=>logout(false)]]);
 setTimeout(()=>{if(!window.FB) loginMsg('⚠ Máy chưa tải được phần đăng nhập. Kiểm tra mạng, cập nhật iOS/Android mới, hoặc mở bằng Chrome / Safari bản mới rồi thử lại.',true)},15000);
 fbReady().then(FB=>{ if(!FB.ok){loginMsg(FB.err,true);return}
   FB.onAuth(u=>{ if(u){ if(!ME||ME.uid!==u.uid) afterLogin(u) } else { if(ME) logout(false); show('scrLogin') } }) });
