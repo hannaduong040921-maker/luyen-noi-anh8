@@ -636,6 +636,14 @@ function speak(text,anim=true){
 function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)();const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(.25,c.currentTime);o.start();o.stop(c.currentTime+.25);setTimeout(()=>c.close(),500)}catch(e){}}
 
 /* ---------- MICRO, GHI ÂM, NHẬN GIỌNG ---------- */
+/* Android: Chrome chỉ cho MỘT bên dùng micro → ưu tiên nhận giọng (chấm điểm), không giữ micro để ghi âm */
+const IS_AND=/Android/i.test(navigator.userAgent); let srErr='';
+const SR_MSG={'not-allowed':'⚠ Máy chưa cho phép micro. Bấm biểu tượng ổ khóa cạnh đường link → Quyền → Micrô → Cho phép, rồi luyện lại.',
+ 'service-not-allowed':'⚠ Trình duyệt này không cho nhận giọng nói. Hãy mở link bằng Google Chrome.',
+ 'audio-capture':'⚠ Micro đang bị ứng dụng khác dùng hoặc không có micro. Tắt ứng dụng gọi điện/ghi âm khác rồi thử lại.',
+ 'network':'⚠ Mất mạng nên máy không nghe được. Kiểm tra wifi/4G.',
+ 'language-not-supported':'⚠ Máy chưa hỗ trợ nhận giọng tiếng Anh.'};
+const SR_FATAL=['not-allowed','service-not-allowed','audio-capture','language-not-supported'];
 async function getStream(){if(stream)return stream;if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Trình duyệt không hỗ trợ ghi âm');stream=await navigator.mediaDevices.getUserMedia({audio:true});return stream}
 function mime(){for(const m of ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg']){if(window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m))return m}return ''}
 function startRec(){chunks=[];recStart=Date.now();if(!stream||!window.MediaRecorder){recorder=null;return}const m=mime();recorder=m?new MediaRecorder(stream,{mimeType:m}):new MediaRecorder(stream);recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};recorder.start()}
@@ -643,9 +651,11 @@ function stopRec(){return new Promise(res=>{const dur=Math.round((Date.now()-rec
 function startSR(){
   srText='';srEvents=[];srConfs=[];srInterim='';$('live').textContent=micWarn;
   const S=window.SpeechRecognition||window.webkitSpeechRecognition; if(!$('optSR').checked||!S){sr=null;return}
-  srWanted=true; sr=new S(); sr.lang=$('optVoice').value; sr.continuous=true; sr.interimResults=true; let fin='';
+  srWanted=true; srErr=''; sr=new S(); sr.lang=$('optVoice').value; sr.continuous=!IS_AND; sr.interimResults=true; let fin='';
   sr.onresult=e=>{srEvents.push(Date.now());let it='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal){fin+=t+' ';srConfs.push(e.results[i][0].confidence||0)}else it+=t}srText=fin;srInterim=it;$('live').textContent='Máy nghe được: '+(fin+it).trim()};
-  sr.onend=()=>{if(srWanted){try{sr.start()}catch(e){}}}; sr.onerror=()=>{}; try{sr.start()}catch(e){}
+  sr.onend=()=>{if(srWanted&&!SR_FATAL.includes(srErr)){try{sr.start()}catch(e){}}};
+  sr.onerror=e=>{srErr=e.error||''; if(SR_MSG[srErr]) $('live').textContent=SR_MSG[srErr]};
+  try{sr.start()}catch(e){}
 }
 function stopSR(){srWanted=false;if(sr){try{sr.stop()}catch(e){}}return (srText+' '+srInterim).trim()}
 
@@ -729,7 +739,10 @@ async function runQuestion(i,single){
   renderList(i);
 }
 async function runExam(){
-  show('scrExam'); try{await getStream()}catch(e){micWarn='⚠ Không mở được micro ('+e.message+'). Em vẫn luyện được nhưng sẽ không có bản ghi âm.'}
+  show('scrExam'); micWarn='';
+  if(!(window.SpeechRecognition||window.webkitSpeechRecognition)) micWarn='⚠ Trình duyệt này không chấm điểm được. Hãy mở link bằng Google Chrome (Android, máy tính) hoặc Safari (iPhone), không mở trong Zalo.';
+  if(IS_AND){ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null} }
+  else { try{await getStream()}catch(e){micWarn=micWarn||'⚠ Không mở được micro ('+e.message+'). Em vẫn luyện được nhưng sẽ không có bản ghi âm.'} }
   for(let i=0;i<exam.items.length;i++){exam.idx=i;await runQuestion(i);if(exam.quit)return}
   if('speechSynthesis' in window)speechSynthesis.cancel();
   buildReview(); show('scrReview');
@@ -818,12 +831,12 @@ function buildResult(){
       <div style="margin-top:12px">${overview(S,n,done,wavg,off,nErr)}</div>
       <div class="bars"><details open><summary>Overall : ${S.total.toFixed(1)}</summary><div class="bd"><h4>🎯 Ưu tiên luyện tiếp</h4><ul class="tips">${Object.values(tipsAll).sort((a,b)=>b.n-a.n).slice(0,4).map(x=>'<li>'+x.t+'</li>').join('')||'<li>🌟 Em làm rất tốt! Thử Đề thi thử tổng hợp nhé.</li>'}</ul></div></details>${bar('F',S.F)}${bar('L',S.L)}${bar('G',S.G)}${bar('P',S.P)}${bar('R',S.R)}</div></div>`;
   }else{
-    $('tOv').innerHTML='<div class="card"><p class="warn">Chưa chấm được vì máy chưa nghe được chữ nào.</p><p>Hãy mở bằng Chrome, bật mạng, cho phép micro và bật “Chấm điểm tự động” trong Cài đặt (☰).</p></div>';
+    $('tOv').innerHTML='<div class="card"><p class="warn">Chưa chấm được vì máy chưa nghe được chữ nào.</p>'+(SR_MSG[srErr]?'<p>'+SR_MSG[srErr]+'</p>':'')+(!(window.SpeechRecognition||window.webkitSpeechRecognition)?'<p><b>Trình duyệt này không có tính năng nghe giọng nói.</b> Hãy mở link bằng Google Chrome (Android, máy tính) hoặc Safari (iPhone), không mở trong Zalo, Cốc Cốc.</p>':'')+'<p>Hãy mở bằng Chrome, bật mạng, cho phép micro và bật “Chấm điểm tự động” trong Cài đặt (☰).</p></div>';
   }
   /* Bài làm */
   $('tMy').innerHTML='<div class="card">'+exam.items.map((it,i)=>{const a=answers[i]||{},s=a.score;
     return `<div class="res-q"><div class="h">Câu ${i+1} · ${partName(it.part).split('·')[1]}${s?`<span class="sc" style="background:${scColor(s.total)}">${s.total.toFixed(1)}</span>`:''}${s&&s.offTopic?'<span class="sc" style="background:var(--r)">LẠC ĐỀ</span>':''}</div>
-    <div>${esc(qText(it))}</div>${a.url?`<audio controls src="${a.url}"></audio>`:'<p class="mut">Không có bản ghi âm.</p>'}
+    <div>${esc(qText(it))}</div>${a.url?`<audio controls src="${a.url}"></audio>`:'<p class="mut">'+(IS_AND?'Trên Android, máy ưu tiên chấm điểm nên không lưu bản ghi để nghe lại.':'Không có bản ghi âm.')+'</p>'}
     ${a.text?`<div class="trans">🗣️ ${esc(a.text)}</div>`:''}
     ${s?`<div class="mini"><div><b>${s.F.toFixed(1)}</b>Trôi chảy</div><div><b>${s.L.toFixed(1)}</b>Từ vựng</div><div><b>${s.G.toFixed(1)}</b>Ngữ pháp</div><div><b>${s.P.toFixed(1)}</b>Phát âm</div><div><b>${s.R.toFixed(1)}</b>Đúng ý</div></div>`:''}
     ${a.url?`<a class="mut" href="${a.url}" download="cau-${i+1}.${(a.blob&&a.blob.type.includes('mp4'))?'m4a':'webm'}">⬇ Tải bản ghi</a>`:''}</div>`}).join('')+'</div>';
@@ -860,7 +873,7 @@ $('btnAgain').onclick=()=>prepare(exam.unit?unitExam(exam.unit):(exam.title.star
 $('btnHome').onclick=$('btnResHome').onclick=()=>{buildHome();show('scrHome')};
 $('btnMic').onclick=async()=>{$('micMsg').textContent='Đang mở micro…';try{await getStream()}catch(e){$('micMsg').textContent='❌ Không mở được micro: '+e.message;return}
   startRec();$('micMsg').textContent='🔴 Hãy nói: “Hello, I am ready for the test.”';
-  setTimeout(async()=>{const r=await stopRec();if(r.url){$('micPlay').src=r.url;$('micPlay').classList.remove('hidden');$('micMsg').textContent='✅ Nghe lại xem tiếng có rõ không.'}else $('micMsg').textContent='⚠ Không ghi được âm.'},3500)};
+  setTimeout(async()=>{const r=await stopRec();if(IS_AND&&stream){stream.getTracks().forEach(t=>t.stop());stream=null}if(r.url){$('micPlay').src=r.url;$('micPlay').classList.remove('hidden');$('micMsg').textContent='✅ Nghe lại xem tiếng có rõ không.'}else $('micMsg').textContent='⚠ Không ghi được âm.'},3500)};
 window.addEventListener('beforeunload',e=>{if(!$('scrExam').classList.contains('hidden')||!$('scrReview').classList.contains('hidden')){e.preventDefault();e.returnValue=''}});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('optSR').addEventListener('change',()=>{if($('optSR').checked&&DATA)semInit()});
