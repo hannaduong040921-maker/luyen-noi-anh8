@@ -327,7 +327,7 @@ table.tb th:first-child{text-align:left;position:sticky;left:0;background:#fff}
 <script type="module">
 /* Firebase 10.12.2 – gói miễn phí Spark */
 const cfg = {"apiKey":"AIzaSyDeEdwxzHXV4lNsbbRiQaSK-I9Rg5MFuRo","authDomain":"luyen-noi-anh8.firebaseapp.com","projectId":"luyen-noi-anh8","storageBucket":"luyen-noi-anh8.firebasestorage.app","messagingSenderId":"1035291738040","appId":"1:1035291738040:web:0b4bed6a9c0d7056a1194d"};
-try{
+(async()=>{ try{
   if(!cfg||!cfg.apiKey) throw new Error('Phần mềm chưa được gắn cấu hình Firebase.');
   const B='https://www.gstatic.com/firebasejs/10.12.2/';
   const A=await import(B+'firebase-app.js'), U=await import(B+'firebase-auth.js'), F=await import(B+'firebase-firestore.js');
@@ -337,8 +337,8 @@ try{
     createUser:async(e,p)=>{const a2=A.initializeApp(cfg,'tao-'+Date.now()); const au2=U.getAuth(a2); const c=await U.createUserWithEmailAndPassword(au2,e,p); const uid=c.user.uid; await U.signOut(au2); await A.deleteApp(a2); return uid},
     doc:F.doc, col:F.collection, getDoc:F.getDoc, getDocs:F.getDocs, setDoc:F.setDoc, update:F.updateDoc, add:F.addDoc, del:F.deleteDoc,
     q:F.query, orderBy:F.orderBy, limit:F.limit, onSnap:F.onSnapshot, now:F.serverTimestamp};
-}catch(e){ window.FB={ok:false,err:'⚠ '+(e.message||e)} }
-window.dispatchEvent(new Event('fb-ready'));
+}catch(e){ window.FB={ok:false,err:'⚠ Không kết nối được máy chủ: '+(e.message||e)} }
+window.dispatchEvent(new Event('fb-ready')); })();
 </script>
 <script>
 let DATA = null;   /* tải từ máy chủ sau khi đăng nhập */
@@ -346,9 +346,10 @@ let DATA = null;   /* tải từ máy chủ sau khi đăng nhập */
 const STOP=new Set(("a an the i you he she it we they me him us them my your his her its our their mine yours ours theirs is am are was were be been being do does did have has had will would can could should may might must shall to of in on at for with from by about as into than then and or but so because if when while very really also too this that these those there here what which who whom whose where why how not no yes all some any many much more most lot lots just like think it's i'm don't doesn't didn't can't won't isn't aren't wasn't i'd i'll i've you're they're we're there's let's well um uh er oh ok okay get got go going goes went one thing things kind sometimes usually often always every day").split(' '));
 const LINKERS=['because','so','but','also','however','first','firstly','first of all','secondly','finally','for example','for instance','such as','in addition','moreover','although','in my opinion','i think','in short','in conclusion','overall','besides','then','after that','that is why',"that's why",'on the other hand'];
 const SUBS=['because','when','if','although','while','which','who','that','before','after','until','unless','so that','as soon as'];
+function RX(src){try{return new RegExp(src)}catch(e){return null}}  /* Safari < 16.4 không hỗ trợ (?<!…): bỏ qua quy tắc đó thay vì làm hỏng cả phần mềm */
 const GRAMMAR=[
   [/\b(he|she|it) (don't|do not)\b/,'he/she/it + doesn\'t (không dùng don\'t)'],
-  [/(?<!\b(does|did|doesn't|didn't|can|could|will|would|should|must|may|might|to|let|make|help) )\b(he|she|it) have\b/,'he/she/it + has (không dùng have)'],
+  [RX(String.raw`(?<!\b(does|did|doesn't|didn't|can|could|will|would|should|must|may|might|to|let|make|help) )\b(he|she|it) have\b`),'he/she/it + has (không dùng have)'],
   [/\b(he|she|it|this) are\b/,'he/she/it/this + is'],
   [/\bi (is|are)\b/,'I + am'],
   [/\bi has\b/,'I + have'],
@@ -365,9 +366,9 @@ const GRAMMAR=[
   [/\bmany (money|information|homework|rubbish|water|advice|furniture)\b/,'much + danh từ không đếm được'],
   [/\b(enjoy|enjoys|enjoyed|finish|finished|mind|avoid) to\b/,'enjoy/finish/mind/avoid + V-ing'],
   [/\b(everybody|everyone|somebody|someone|nobody) are\b/,'everyone/somebody… + is'],
-  [/(?<!\b(help|helps|helped|let|lets|make|makes|made|watch|watched|see|saw|hear|heard|and|or|will|would|can|could|should|must|may|might|to|did|does|didn't|doesn't) )\b(my|his|her|our|their|the|this|that) (mother|father|mum|dad|sister|brother|friend|teacher|grandmother|grandfather|cousin) (like|prefer|go|come|play|have|want|live|work|watch|read|enjoy|love|hate|need|think|say|cook|help|make|study|teach|get|take|eat|know)\b/,'chủ ngữ số ít (my sister, my friend, the teacher…) + động từ thêm -s/-es (likes, goes, has…)'],
-  [/(?<!\b(help|helps|helped|let|lets|make|makes|made|watch|watched|see|saw|hear|heard|will|would|can|could|should|must|may|might|to|did|does|didn't|doesn't|do|don't) )\b(he|she) (like|prefer|go|come|play|want|live|work|watch|read|enjoy|love|hate|need|think|say|cook|make|study|teach|get|take|eat|know|use|spend)\b/,'he/she + động từ thêm -s/-es (he likes, she goes, he studies…)']
-];
+  [RX(String.raw`(?<!\b(help|helps|helped|let|lets|make|makes|made|watch|watched|see|saw|hear|heard|and|or|will|would|can|could|should|must|may|might|to|did|does|didn't|doesn't) )\b(my|his|her|our|their|the|this|that) (mother|father|mum|dad|sister|brother|friend|teacher|grandmother|grandfather|cousin) (like|prefer|go|come|play|have|want|live|work|watch|read|enjoy|love|hate|need|think|say|cook|help|make|study|teach|get|take|eat|know)\b`),'chủ ngữ số ít (my sister, my friend, the teacher…) + động từ thêm -s/-es (likes, goes, has…)'],
+  [RX(String.raw`(?<!\b(help|helps|helped|let|lets|make|makes|made|watch|watched|see|saw|hear|heard|will|would|can|could|should|must|may|might|to|did|does|didn't|doesn't|do|don't) )\b(he|she) (like|prefer|go|come|play|want|live|work|watch|read|enjoy|love|hate|need|think|say|cook|make|study|teach|get|take|eat|know|use|spend)\b`),'he/she + động từ thêm -s/-es (he likes, she goes, he studies…)']
+].filter(g=>g[0]);
 function normW(t){return (t||'').toLowerCase().replace(/[’]/g,"'").replace(/[^a-z' ]+/g,' ').split(/\s+/).filter(Boolean)}
 const SYN={bike:'cycle',bicycle:'cycle',cycles:'cycle',cycled:'cycle',cycling:'cycle',ride:'cycle',tv:'television',telly:'television',mum:'mother',mom:'mother',mummy:'mother',dad:'father',daddy:'father',film:'movie',films:'movie',kid:'child',kids:'child',children:'child',trash:'rubbish',garbage:'rubbish',litter:'rubbish',waste:'rubbish',shop:'shop',shopping:'shop',store:'shop',stores:'shop',buy:'buy',bought:'buy',buying:'buy',purchase:'buy',cheaper:'cheap',cheapest:'cheap',went:'go',ate:'eat',saw:'see',made:'make',took:'take',got:'get',gave:'give',told:'tell',said:'say',ran:'run',swam:'swim',swimming:'swim',bought:'buy',grew:'grow',flew:'fly',felt:'feel',thought:'think',taught:'teach',brought:'bring',built:'build',sold:'sell',kept:'keep',slept:'sleep',met:'meet',spent:'spend',left:'leave',lost:'lose',won:'win',wrote:'write',read:'read',sang:'sing',drew:'draw',drawing:'draw',drawings:'draw',hobby:'hobby',hobbies:'hobby',friends:'friend',teens:'teenager',teen:'teenager',teenagers:'teenager',smartphone:'phone',smartphones:'phone',mobile:'phone',cellphone:'phone',internet:'internet',online:'internet',web:'internet',website:'internet',sad:'unhappy',scared:'afraid',frightened:'afraid',big:'large',huge:'large',grandma:'grandmother',granny:'grandmother',grandpa:'grandfather',typhoon:'storm',storms:'storm',hurricane:'storm',fridge:'refrigerator',mars:'mars',maths:'math'};
 function stem(w){if(SYN[w])return SYN[w];w=w.replace(/'s$/,'');if(w.length>5&&w.endsWith('ing'))return w.slice(0,-3);if(w.length>4&&w.endsWith('ed'))return w.slice(0,-2);if(w.length>4&&/(ches|shes|sses|xes)$/.test(w))return w.slice(0,-2);if(w.length>3&&w.endsWith('s')&&!w.endsWith('ss'))return w.slice(0,-1);return w}
@@ -1015,6 +1016,7 @@ $('itLogout').onclick=()=>logout(false); $('itTeacher').onclick=()=>{$('drawer')
 document.querySelectorAll('#tTabs button').forEach(b=>b.onclick=()=>tTab(b.dataset.t));
 $('btnTPractice').onclick=()=>{if(!DATA){modal('Chưa có nội dung. Sang tab Nội dung để tải lên.',[['OK','',null]]);return}buildHome();show('scrHome')};
 $('btnTLogout').onclick=()=>logout(false);
+setTimeout(()=>{if(!window.FB) loginMsg('⚠ Máy chưa tải được phần đăng nhập. Kiểm tra mạng, cập nhật iOS/Android mới, hoặc mở bằng Chrome / Safari bản mới rồi thử lại.',true)},15000);
 fbReady().then(FB=>{ if(!FB.ok){loginMsg(FB.err,true);return}
   FB.onAuth(u=>{ if(u){ if(!ME||ME.uid!==u.uid) afterLogin(u) } else { if(ME) logout(false); show('scrLogin') } }) });
 
