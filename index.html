@@ -495,22 +495,50 @@ function semStatus(){const el=document.getElementById('aiStatus');if(!el)return;
   el.innerHTML=SEM.pipe?(SEM.docVecs?'🤖 AI hiểu nghĩa câu: <b style="color:var(--g-d)">sẵn sàng</b>':'🤖 AI hiểu nghĩa câu: đang chuẩn bị ngân hàng câu hỏi…')
    :SEM.err?'🤖 AI hiểu nghĩa câu: <b style="color:var(--o)">chưa dùng được</b> (cần mạng lần đầu) – tạm chấm theo từ khóa'
    :'🤖 AI hiểu nghĩa câu: đang tải lần đầu (khoảng 23 MB)…'}
+/* AI chạy trong LUỒNG RIÊNG (Web Worker) để điện thoại không bị đơ khi chuẩn bị ngân hàng câu hỏi */
+const SEM_WSRC=`let pipe=null;
+self.onmessage=async(e)=>{const d=e.data;
+  try{
+    if(!pipe){const T=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2');T.env.allowLocalModels=false;
+      pipe=await T.pipeline('feature-extraction','Xenova/all-MiniLM-L6-v2',{quantized:true});}
+    if(d.type==='init'){self.postMessage({id:d.id,ok:true});return}
+    const out=[];for(const t of d.texts){const o=await pipe(t,{pooling:'mean',normalize:true});out.push(Float32Array.from(o.data))}
+    self.postMessage({id:d.id,ok:true,vecs:out});
+  }catch(err){self.postMessage({id:d.id,ok:false,err:String(err&&err.message||err)})}};`;
+let SEMW=null, semSeq=0; const semWait=new Map();
+const SEM_MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function semCall(type,texts){return new Promise((res,rej)=>{const id=++semSeq;semWait.set(id,{res,rej});SEMW.postMessage({id,type,texts})})}
+async function semStartWorker(){
+  if(SEMW)try{SEMW.terminate()}catch(e){}
+  SEMW=new Worker(URL.createObjectURL(new Blob([SEM_WSRC],{type:'text/javascript'})),{type:'module'});
+  SEMW.onmessage=e=>{const w=semWait.get(e.data.id);if(!w)return;semWait.delete(e.data.id);e.data.ok?w.res(e.data):w.rej(new Error(e.data.err))};
+  SEMW.onerror=e=>{semWait.forEach(w=>w.rej(new Error(e.message||'worker')));semWait.clear()};
+  await semCall('init');
+}
 function semInit(){
   if(SEM.loading) return SEM.loading;
   SEM.loading=(async()=>{
-    try{
-      const T=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2');
-      T.env.allowLocalModels=false;
-      SEM.pipe=await T.pipeline('feature-extraction','Xenova/all-MiniLM-L6-v2',{quantized:true});
-      semStatus(); await semPrepDocs(); semStatus();
-    }catch(e){SEM.err=String(e&&e.message||e);semStatus()}
+    await new Promise(r=>setTimeout(r,1500));   /* để màn hình hiện xong rồi mới tải AI */
+    try{ await semStartWorker(); SEM.pipe='worker'; }
+    catch(e){
+      SEMW=null;
+      if(SEM_MOBILE){SEM.err='Máy chưa chạy được AI ở luồng riêng – chấm theo từ khóa';semStatus();return}
+      try{const T=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2');T.env.allowLocalModels=false;
+        SEM.pipe=await T.pipeline('feature-extraction','Xenova/all-MiniLM-L6-v2',{quantized:true});}
+      catch(e2){SEM.err=String(e2&&e2.message||e2);semStatus();return}
+    }
+    try{semStatus(); await semPrepDocs(); semStatus();}catch(e){SEM.err=String(e&&e.message||e);semStatus()}
   })();
   return SEM.loading;
 }
-async function embed(t){
-  t=(t||'').trim().toLowerCase(); if(SEM.vec.has(t)) return SEM.vec.get(t);
-  const o=await SEM.pipe(t,{pooling:'mean',normalize:true}); const v=Float32Array.from(o.data); SEM.vec.set(t,v); return v;
+async function embedMany(texts){
+  const key=t=>(t||'').trim().toLowerCase(); const need=[...new Set(texts.map(key))].filter(t=>!SEM.vec.has(t));
+  for(let i=0;i<need.length;i+=16){const part=need.slice(i,i+16);
+    let vecs; if(SEMW){vecs=(await semCall('embed',part)).vecs} else {vecs=[];for(const t of part){const o=await SEM.pipe(t,{pooling:'mean',normalize:true});vecs.push(Float32Array.from(o.data))}await new Promise(r=>setTimeout(r,0))}
+    part.forEach((t,k)=>SEM.vec.set(t,vecs[k]));}
+  return texts.map(t=>SEM.vec.get(key(t)));
 }
+async function embed(t){return (await embedMany([t]))[0]}
 function cos(a,b){let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s}
 /* ngân hàng: mỗi câu hỏi = câu hỏi + bài mẫu; nhóm Q (trả lời câu hỏi), V (video), T (topic) */
 function semDocList(){
@@ -522,9 +550,9 @@ function semDocList(){
   return SEM.docs=L;
 }
 async function semPrepDocs(){
-  if(SEM.docVecs) return; const L=semDocList(); const out=[];
-  for(const d of L){out.push({q:await embed(d.q),a:await embed(d.a)}); if(out.length%10===0) await new Promise(r=>setTimeout(r,0))}
-  SEM.docVecs=out;
+  if(SEM.docVecs) return; const L=semDocList();
+  const qv=await embedMany(L.map(d=>d.q)), av=await embedMany(L.map(d=>d.a));
+  SEM.docVecs=L.map((d,i)=>({q:qv[i],a:av[i]}));
 }
 /* độ liên quan theo nghĩa: so với câu đang hỏi và với các câu cùng dạng khác */
 async function semRelevance(it,text){
@@ -929,7 +957,7 @@ async function afterLogin(user){
     const ok=await loadContent();
     if(!ok){ if(IS_T){openTeacher('tND');return} await FB.signOut(); loginMsg('Cô giáo chưa tải nội dung bài luyện lên. Em quay lại sau nhé.',true); return }
     buildHome(); show(IS_T?'scrTeacher':'scrHome'); if(IS_T) openTeacher('tTH');
-    if($('optSR').checked) semInit(); semStatus();
+    if(!IS_T&&$('optSR').checked) semInit(); semStatus();
   }catch(e){loginMsg('Lỗi tải dữ liệu: '+(e.code||e.message),true);show('scrLogin')}
 }
 async function logout(kicked){
@@ -1040,7 +1068,7 @@ $('btnLogin').onclick=()=>{try{if(IS_IOS)unlockTTS()}catch(e){};doLogin()};
 try{if(IS_IOS)document.getElementById('iosTip').style.display='block'}catch(e){} $('lgPass').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
 $('itLogout').onclick=()=>logout(false); $('itTeacher').onclick=()=>{$('drawer').classList.add('hidden');openTeacher('tTH')};
 document.querySelectorAll('#tTabs button').forEach(b=>b.onclick=()=>tTab(b.dataset.t));
-$('btnTPractice').onclick=()=>{if(!DATA){modal('Chưa có nội dung. Sang tab Nội dung để tải lên.',[['OK','',null]]);return}buildHome();show('scrHome')};
+$('btnTPractice').onclick=()=>{if(!DATA){modal('Chưa có nội dung. Sang tab Nội dung để tải lên.',[['OK','',null]]);return}buildHome();show('scrHome');if($('optSR').checked)semInit()};
 $('btnTLogout').onclick=()=>logout(false);
 $('btnHomeLogout').onclick=()=>modal('Em muốn đăng xuất?',[['Ở lại','g',null],['Đăng xuất','w',()=>logout(false)]]);
 setTimeout(()=>{if(!window.FB) loginMsg('⚠ Máy chưa tải được phần đăng nhập. Kiểm tra mạng, cập nhật iOS/Android mới, hoặc mở bằng Chrome / Safari bản mới rồi thử lại.',true)},15000);
