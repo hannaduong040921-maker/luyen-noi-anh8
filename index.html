@@ -757,7 +757,9 @@ const SR_MSG={'not-allowed':'⚠ Máy chưa cho phép micro. Bấm biểu tượ
  'network':'⚠ Mất mạng nên máy không nghe được. Kiểm tra wifi/4G.',
  'language-not-supported':'⚠ Máy chưa hỗ trợ nhận giọng tiếng Anh.'};
 const SR_FATAL=['not-allowed','service-not-allowed','audio-capture','language-not-supported'];
-async function getStream(){if(stream)return stream;if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Trình duyệt không hỗ trợ ghi âm');try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})}catch(e){stream=await navigator.mediaDevices.getUserMedia({audio:true})}return stream}
+async function getStream(){if(stream)return stream;if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Trình duyệt không hỗ trợ ghi âm');/* Chrome có lúc "treo" khi vừa cấp quyền micro → chờ tối đa 8 giây rồi cho làm tiếp, không đứng im */
+  const ask=c=>Promise.race([navigator.mediaDevices.getUserMedia(c),new Promise((_,j)=>setTimeout(()=>j(new Error('micro chưa mở được – hãy bấm Cho phép micro, rồi tải lại trang')),8000))]);
+  try{stream=await ask({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})}catch(e){if(/micro chưa/.test(e.message))throw e;stream=await ask({audio:true})}return stream}
 function mime(){for(const m of ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg']){if(window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m))return m}return ''}
 function startRec(){chunks=[];recStart=Date.now();if(!stream||!window.MediaRecorder){recorder=null;return}const m=mime();recorder=m?new MediaRecorder(stream,{mimeType:m}):new MediaRecorder(stream);recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};recorder.start()}
 function stopRec(){return new Promise(res=>{const dur=Math.round((Date.now()-recStart)/1000);if(!recorder||recorder.state==='inactive'){res({blob:null,url:'',dur});return}recorder.onstop=()=>{const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});res({blob,url:URL.createObjectURL(blob),dur})};recorder.stop()})}
@@ -936,7 +938,7 @@ function boldPhrases(text,it){
 }
 function buildResult(){
   const sc=answers.map(a=>a&&a.score).filter(Boolean); const n=exam.items.length;
-  let tot=0,wsum=0,done=0; answers.forEach(a=>{if(a){tot+=a.dur||0;wsum+=words(a.text);if((a.dur||0)>=3)done++}});
+  let tot=0,wsum=0,done=0; answers.forEach(a=>{if(a){tot+=a.dur||0;wsum+=words(a.text);if((a.dur||0)>=3&&words(a.text)>0)done++}});
   /* Tổng quan */
   if(sc.length){
     const avg=k=>sc.reduce((x,y)=>x+y[k],0)/sc.length; const S={total:avg('total'),F:avg('F'),L:avg('L'),G:avg('G'),P:avg('P'),R:avg('R')};
