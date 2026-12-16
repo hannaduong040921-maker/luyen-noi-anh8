@@ -192,6 +192,15 @@ table.tb th,table.tb td{border:1px solid var(--line);padding:6px 7px;text-align:
 table.tb tr:first-child th{background:var(--p-l);color:var(--p-d)}
 table.tb th:first-child{text-align:left;position:sticky;left:0;background:#fff}
 @media(min-width:760px){.ctl{left:50%;right:auto;width:760px;transform:translateX(-50%)}.save{left:50%;right:auto;width:760px;transform:translateX(-50%)}}
+.sec{margin:6px 2px 8px;font-weight:700;font-size:14.5px;color:var(--p);display:flex;align-items:center;gap:6px}
+.sec small{font-weight:400;color:var(--mut);font-size:12.5px}
+.hw .badge.thi{background:linear-gradient(135deg,#ff8a00,#e52e71);color:#fff}
+.errrec{display:inline-block;background:#fde8e8;color:#c62828;border:1px solid #f5b5b5;border-radius:6px;padding:2px 8px;font-size:12.5px;font-weight:600;margin-right:6px}
+.hint .lv{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0;text-align:left}
+.hint .lv b{display:inline-block;background:var(--p);color:#fff;border-radius:6px;padding:1px 7px;font-size:12px;margin-right:6px}
+.hint .lv .vi{color:var(--mut);font-size:13.5px;margin-top:4px}
+.match{display:inline-block;background:#e8f1ff;color:#1565c0;border-radius:6px;padding:1px 7px;font-size:12.5px;font-weight:600;margin-left:6px}
+#modalTxt{max-height:70vh;overflow:auto;text-align:left}
 </style>
 </head>
 <body>
@@ -229,7 +238,7 @@ table.tb th:first-child{text-align:left;position:sticky;left:0;background:#fff}
     <button class="ib" id="btnHomeLogout" aria-label="Đăng xuất" title="Đăng xuất"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg></button>
     <button class="ib" id="btnInfo" aria-label="Hướng dẫn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button>
   </div>
-  <div class="tabs" id="homeTabs"><button class="on" data-t="units">Bài luyện theo Unit</button><button data-t="mock">Đề thi thử</button></div>
+  <div class="tabs" id="homeTabs"><button class="on" data-t="thi">🏆 Bài thi</button><button data-t="units">📚 Luyện theo Unit</button></div>
   <div class="filter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg><span id="filterTxt">Global Success 8 · 12 Unit · 3 phần như bài thi</span></div>
   <div class="wrap" id="hwList"></div>
   <div class="foot"><span id="aiStatus"></span><br><b>© 2026 Ms. Duong Viet Linh. All rights reserved.</b></div>
@@ -383,39 +392,43 @@ function clamp(x){return Math.max(0,Math.min(1,x))}
 function kind(it){if(it.part===2)return 'topic';if(it.part===3)return 'ext';if(it.part==='V')return it.vq<2?'fact':'vop';return 'short'}
 const CFG={ratio:0.45,wqBest:10,wqFac:0.2};
 const NEED={short:{len:25,kw:2,rel:2,link:1,sub:1},ext:{len:40,kw:4,rel:2,link:2,sub:2},fact:{len:12,kw:2,rel:3,link:0,sub:0},vop:{len:30,kw:3,rel:2,link:1,sub:1},topic:{len:110,kw:8,rel:3,link:4,sub:3}};
-let UB=null; const OWN=new Map();
-function unitBanks(){
-  if(UB) return UB; UB={};
-  const add=(id,t)=>{UB[id]=UB[id]||new Set();contentW(normW(t)).forEach(w=>UB[id].add(w))};
+/* hai ngân hàng: UB cho bài luyện Unit (giữ nguyên như cũ), UBX cho Bài thi (thêm câu bài thi) */
+let UB=null, UBX=null; const OWN=new Map(), OWNX=new Map();
+function unitBanks(ex){
+  if(ex?UBX:UB) return ex?UBX:UB; const B={};
+  const add=(id,t)=>{B[id]=B[id]||new Set();contentW(normW(t)).forEach(w=>B[id].add(w))};
   add(0,DATA.intro.lex||''); DATA.intro.part1.forEach(x=>add(0,x.q+' '+x.a));
   DATA.units.forEach(u=>{const id=u.id; add(id,(u.lex||'')+' '+u.vocab.map(v=>v[0]).join(' '));
     u.part1.concat(u.part3).forEach(x=>add(id,x.q+' '+x.a)); add(id,u.part2.card+' '+u.part2.prompts.join(' ')+' '+u.part2.a);
     if(u.video){add(id,u.video.scenes.map(s=>s[1]).join(' ')); u.video.qs.forEach(x=>add(id,x.q+' '+x.a))}});
-  Object.keys(UB).forEach(k=>UB[k]=[...UB[k]]); return UB;
+  if(ex) (DATA.exams||[]).forEach(e=>{e.qs.forEach(x=>add(x.u,x.q+' '+x.a.map(y=>y.en).join(' '))); add(e.topic.u,e.topic.card+' '+e.topic.prompts.join(' ')+' '+e.topic.a)});
+  Object.keys(B).forEach(k=>B[k]=[...B[k]]); if(ex)UBX=B; else UB=B; return B;
 }
-function topicRatio(uniq,uid){
-  const B=unitBanks(); let own=0,other=0;
-  uniq.forEach(w=>{let owners=OWN.get(w); if(!owners){owners=Object.keys(B).filter(k=>B[k].some(b=>same(w,b)));OWN.set(w,owners)} if(!owners.length) return;
+function topicRatio(uniq,uid,ex){
+  const B=unitBanks(ex), C=ex?OWNX:OWN; let own=0,other=0;
+  uniq.forEach(w=>{let owners=C.get(w); if(!owners){owners=Object.keys(B).filter(k=>B[k].some(b=>same(w,b)));C.set(w,owners)} if(!owners.length) return;
     const wt=1/owners.length; if(owners.includes(String(uid))) own+=wt; else other+=wt});
   return own+other>0?own/(own+other):0;
 }
-let QD=null;
-function qDocs(){
-  if(QD) return QD; QD=[];
-  const add=(uid,key,t,g)=>QD.push({uid,key,g,w:[...new Set(contentW(normW(t)))]});
+let QD=null, QDX=null;   /* QD: bài luyện Unit (như cũ) · QDX: thêm câu Bài thi */
+function qDocs(ex){
+  if(ex?QDX:QD) return ex?QDX:QD; const L=[];
+  const add=(uid,key,t,g)=>L.push({uid,key,g,w:[...new Set(contentW(normW(t)))]});
   DATA.intro.part1.forEach(x=>add(0,x.q,x.q+' '+x.a,'Q'));
   DATA.units.forEach(u=>{u.part1.concat(u.part3).forEach(x=>add(u.id,x.q,x.q+' '+x.a,'Q'));
     add(u.id,u.part2.card,u.part2.card+' '+u.part2.prompts.join(' ')+' '+u.part2.a,'T');
     if(u.video) u.video.qs.forEach(x=>add(u.id,x.q,x.q+' '+x.a,'V'))});
-  const df={}; QD.forEach(d=>d.w.forEach(w=>df[w]=(df[w]||0)+1));
-  QD.forEach(d=>d.idf=d.w.map(w=>Math.log(QD.length/df[w])));
-  return QD;
+  /* câu Bài thi: nhóm riêng E/ET, chỉ so với nhau – không làm lệch chấm điểm bài luyện Unit */
+  if(ex) (DATA.exams||[]).forEach(e=>{e.qs.forEach(x=>add(x.u,x.q,x.q+' '+x.a.map(y=>y.en).join(' '),'E')); add(e.topic.u,e.topic.card,e.topic.card+' '+e.topic.prompts.join(' ')+' '+e.topic.a,'ET')});
+  const df={}; L.forEach(d=>d.w.forEach(w=>df[w]=(df[w]||0)+1));
+  L.forEach(d=>d.idf=d.w.map(w=>Math.log(L.length/df[w])));
+  if(ex)QDX=L; else QD=L; return L;
 }
 function qSim(uniq,d){let s=0;d.w.forEach((w,i)=>{if(uniq.some(u=>same(u,w)))s+=d.idf[i]});return s}
 function wrongQuestion(uniq,it,uid){
-  const D=qDocs(); const key=it.q||it.card; const own=D.find(d=>d.uid===uid&&d.key===key); if(!own) return false;
+  const D=qDocs(!!it.ex); const key=it.q||it.card; const own=D.find(d=>d.uid===uid&&d.key===key); if(!own) return false;
   const ownS=qSim(uniq,own); let best=0;
-  if(own.g==='T') return false;
+  if(own.g==='T'||own.g==='ET') return false;
   D.forEach(d=>{if(d.uid===uid&&d!==own&&d.g===own.g){const s=qSim(uniq,d);if(s>best)best=s}});
   return best>=CFG.wqBest && ownS<CFG.wqFac*best;
 }
@@ -463,7 +476,7 @@ function scoreAnswer(it,a){
   const dens=uniq.length?onTopic.length/uniq.length:0;
   const needHit={short:3,ext:3,vop:3,topic:6,fact:3}[k];
   const uid=/^Unit (\d+)/.test(it.unit||'')?+RegExp.$1:0;
-  const ratio=topicRatio(uniq,uid);
+  const ratio=topicRatio(uniq,uid,!!it.ex);
   const mNeed=Math.max(1,Math.min(3,Math.ceil(mBank.filter(w=>!qBank.includes(w)).length*0.5)));
   let Rr = k==='fact' ? clamp(mHit/mNeed)*clamp(dens/0.3) : clamp(onTopic.length/needHit)*clamp(dens/0.4)*clamp(ratio/0.6);
   const wrongQ=wrongQuestion(uniq,it,uid); if(wrongQ) Rr=Math.min(Rr,0.3);
@@ -547,6 +560,7 @@ function semDocList(){
   DATA.units.forEach(u=>{u.part1.concat(u.part3).forEach(x=>L.push({uid:u.id,key:x.q,g:'Q',q:x.q,a:x.a}));
     L.push({uid:u.id,key:u.part2.card,g:'T',q:u.part2.card+' '+u.part2.prompts.join('. '),a:u.part2.a});
     if(u.video){const vt=u.video.scenes.map(s=>s[1]).join(' ');u.video.qs.forEach(x=>L.push({uid:u.id,key:x.q,g:'V',q:x.q,a:x.a,ctx:vt}))}});
+  (DATA.exams||[]).forEach(e=>{e.qs.forEach(x=>L.push({uid:x.u,key:x.q,g:'E',q:x.q,a:x.a[2].en})); L.push({uid:e.topic.u,key:e.topic.card,g:'ET',q:e.topic.card+' '+e.topic.prompts.join('. '),a:e.topic.a})});
   return SEM.docs=L;
 }
 async function semPrepDocs(){
@@ -574,7 +588,7 @@ const $ = id => document.getElementById(id);
 const TIMES = {std:{p1:30,prep:60,p2:120,p3:45}, easy:{p1:45,prep:90,p2:120,p3:60}};
 let exam=null, answers=[], recorder=null, stream=null, chunks=[], recStart=0;
 let timer=null, sr=null, srText='', srWanted=false, srEvents=[], srConfs=[], srInterim='';
-let micWarn='', repeatsLeft=1, phase='idle', curResolve=null, homeTab='units', playing=null;
+let micWarn='', repeatsLeft=1, phase='idle', curResolve=null, homeTab=(()=>{try{return localStorage.getItem('lnTab')||'thi'}catch(e){return 'thi'}})(), playing=null;
 const ICON_PLAY='<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9-5.5z"/></svg>';
 const ICON_STOP='<svg viewBox="0 0 16 16" fill="currentColor"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/></svg>';
 
@@ -588,7 +602,7 @@ function modal(txt,btns){$('modalTxt').innerHTML=txt;const b=$('modalBtns');b.in
 document.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>{buildHome();show(b.dataset.back)});
 
 /* ---------- DANH SÁCH ---------- */
-function partName(p){return p==='V'?'Phần 2 · Xem video và trả lời':p===2?'Phần 3 · Nói theo chủ đề':'Phần 1 · Trả lời câu hỏi'}
+function partName(p){if(exam&&exam.mode==='thi')return p===2?'Phần 2 · Nói theo topic':'Phần 1 · Trả lời 10 câu hỏi';return p==='V'?'Phần 2 · Xem video và trả lời':p===2?'Phần 3 · Nói theo chủ đề':'Phần 1 · Trả lời câu hỏi'}
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function unitExam(u){
   const it=[]; const tag='Unit '+u.id;
@@ -609,21 +623,40 @@ function mockExam(){
   it.push({part:2,card:main.part2.card,prompts:main.part2.prompts,a:main.part2.a,unit:'Unit '+main.id,vocab:main.vocab,lex:main.lex});
   return {title:'Đề thi thử tổng hợp', items:it};
 }
-function hwCard(badge,title,sub,status,fn,ok){
+/* BÀI THI: khuôn "Tài Năng TA 2026" trên iCorrect – 10 câu hỏi đáp (nghe, không hiện chữ, 60 giây) + 1 topic */
+function realExam(e){
+  const it=e.qs.map(x=>{const u=x.u?DATA.units.find(z=>z.id===x.u):null;
+    return {part:x.k==='ext'?3:1,ex:1,q:x.q,a:x.a[2].en,hints:x.a,lim:60,unit:u?'Unit '+u.id:'Làm quen',vocab:u?u.vocab:null,lex:u?u.lex:DATA.intro.lex}});
+  const t=e.topic,u=DATA.units.find(z=>z.id===t.u);
+  it.push({part:2,ex:1,card:t.card,prompts:t.prompts,a:t.a,vi:t.vi,outline:t.outline,unit:'Unit '+u.id,vocab:u.vocab,lex:u.lex});
+  return {title:e.title,items:it,mode:'thi',src:e,noText:true};
+}
+function secHead(t,sub){$('hwList').insertAdjacentHTML('beforeend',`<div class="sec">${t}${sub?' <small>· '+sub+'</small>':''}</div>`)}
+function hwCard(badge,title,sub,status,fn,ok,cls){
   const b=document.createElement('button'); b.className='hw';
-  b.innerHTML=`<span class="badge ${ok?'ok':''}">${badge}</span><span class="tt"><b>${title}</b><span>${sub}</span></span><span class="st ${status[1]}">${status[0]}</span>`;
+  b.innerHTML=`<span class="badge ${ok?'ok':(cls||'')}">${badge}</span><span class="tt"><b>${title}</b><span>${sub}</span></span><span class="st ${status[1]}">${status[0]}</span>`;
   b.onclick=fn; $('hwList').appendChild(b);
 }
 function buildHome(){
   $('hwList').innerHTML=''; const S=store();
   document.querySelectorAll('#homeTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===homeTab));
-  if(homeTab==='units'){
-    $('filterTxt').textContent='Global Success 8 · 12 Unit · 3 phần như bài thi';
+  try{localStorage.setItem('lnTab',homeTab)}catch(e){}
+  if(homeTab==='thi'){
+    $('filterTxt').textContent='Dự đoán đề Bán kết OTE · khuôn iCorrect “Tài Năng TA 2026”';
+    secHead('🏆 10 bài thi dự đoán','10 câu hỏi đáp + 1 topic');
+    (DATA.exams||[]).forEach(e=>{const s=S[e.title];
+      hwCard(s?s.best.toFixed(1):String(e.id).padStart(2,'0'), e.title, '10 câu + topic · Unit '+e.units.join(', '),
+        s?[`Đã thi ${s.n} lần`,'done']:['Chưa thi','todo'], ()=>prepare(realExam(e)), !!s, 'thi')});
+    if(!(DATA.exams||[]).length) $('hwList').insertAdjacentHTML('beforeend','<p class="mut" style="text-align:center">Cô giáo chưa nạp bài thi. Hãy báo cô tải lại nội dung.</p>');
+    return;
+  }
+  {
+    $('filterTxt').textContent='Global Success 8 · kết quả các lần luyện được giữ nguyên';
+    secHead('📚 12 Unit','mỗi Unit 11 câu · 3 phần');
     DATA.units.forEach(u=>{const t=`Unit ${u.id}: ${u.title}`, s=S[t];
       hwCard(s?s.best.toFixed(1):u.id, `Unit ${u.id} : ${u.title}`, `${u.vi} · 11 câu · 3 phần`,
         s?[`Đã chấm · ${s.last.toFixed(1)}`,'done']:['Chưa làm','todo'], ()=>prepare(unitExam(u)), !!s)});
-  }else{
-    $('filterTxt').textContent='Đề tổng hợp · trộn ngẫu nhiên mỗi lần';
+    secHead('⭐ Ôn tổng hợp','trộn ngẫu nhiên mỗi lần');
     const m=S['Đề thi thử tổng hợp'], k=S['Khởi động: About you'];
     hwCard(m?m.best.toFixed(1):'⭐','Đề thi thử tổng hợp','12 câu · trộn 12 Unit · đủ 3 phần',m?[`Đã làm ${m.n} lần`,'done']:['Chưa làm','todo'],()=>prepare(mockExam()),!!m);
     hwCard(k?k.best.toFixed(1):'👋','Khởi động: About you','5 câu giới thiệu bản thân',k?[`Đã làm ${k.n} lần`,'done']:['Chưa làm','todo'],()=>prepare(introExam()),!!k);
@@ -647,6 +680,16 @@ function prepare(ex){
   $('readyTitle').textContent=ex.title; $('knowBox').innerHTML=knowHTML(ex.unit);
   const c={1:0,V:0,2:0}; ex.items.forEach(it=>c[it.part===3?1:it.part]++);
   const T=TIMES[$('optTime').value];
+  if(ex.mode==='thi'){
+    const tp=ex.src.units.map(x=>{const u=DATA.units.find(z=>z.id===x);return 'Unit '+x+(u?': '+u.title:'')}).join(' · ');
+    $('knowBox').innerHTML=`<div class="card"><h2>🏆 ${esc(ex.title)} – thi như thật</h2><p>Chủ đề: <b>${esc(tp)}</b></p>
+    <p>💡 <b>Như trên iCorrect:</b> câu hỏi chỉ được <b>đọc</b>, màn hình <b>không hiện chữ</b> – em phải nghe kỹ. Nghe tiếng bíp là nói, nói xong bấm <b>Hoàn thành</b>. Mỗi câu được <b>nhắc lại 1 lần</b>.</p>
+    <p>✅ Trả lời thẳng → nêu <b>lý do</b> → thêm <b>ví dụ</b>. Câu hỏi ý kiến nói 3–4 câu, dùng <i>In my opinion, because, for example, however</i>.</p></div>`;
+    $('structList').innerHTML=`<li><b>Phần 1 – Trả lời 10 câu hỏi:</b> câu 1 làm quen, câu 2–10 thuộc 3 Unit (dễ → khó). Mỗi câu nói tối đa 60 giây.</li>
+     <li><b>Phần 2 – Nói theo topic:</b> đọc thẻ đề, chuẩn bị <select id="prepSel" style="font:inherit;padding:2px 4px;border-radius:6px"><option value="120">2 phút</option><option value="180">3 phút</option></select> (ghi từ khóa), rồi thu âm tối đa ${T.p2/60} phút.</li>
+     <li><b>Nộp bài:</b> trang tổng kết cho nghe lại, <b>Xem gợi ý</b> A1 – A2 – B1 kèm dịch, rồi bấm <b>Nộp bài làm</b> để AI chấm.</li>`;
+    show('scrReady'); return;
+  }
   $('structList').innerHTML=`<li><b>Phần 1 – Trả lời câu hỏi:</b> ${c[1]} câu (câu ngắn ${T.p1} giây, câu mở rộng ${T.p3} giây)</li>`+
     (c.V?`<li><b>Phần 2 – Xem video và trả lời câu hỏi bên dưới:</b> ${c.V} câu (được xem lại video 1 lần)</li>`:'')+
     (c[2]?`<li><b>Phần 3 – Ghi âm bài nói theo chủ đề:</b> chuẩn bị ${T.prep/60} phút, nói tối đa ${T.p2/60} phút</li>`:'');
@@ -719,14 +762,16 @@ function qText(it){return it.part===2?it.card:it.q}
 function cardHTML(it,i,cur,review){
   const a=answers[i]; const mask=!$('optText').checked&&it.part!=='V'&&it.part!==2&&cur&&phase==='asking';
   let body=`<div class="q ${mask?'mask':''}">${esc(qText(it))}</div>`;
-  if(it.part===2) body=`<div class="cue"><div class="lb">BÀI CUỐI – GHI ÂM BÀI NÓI THEO CHỦ ĐỀ</div><h3>${esc(it.card)}</h3>You should say:<ul>${it.prompts.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`;
-  const meta = review ? `<div class="meta"><span>${a?('⏱ '+a.dur+' giây'):'Chưa trả lời'}</span><button class="link" data-redo="${i}">Trả lời lại</button></div>`
+  if(exam.noText&&!review&&it.part!==2) body=`<div class="q" style="color:var(--mut)">🎧 Câu hỏi ${i+1}/10 – hãy lắng nghe câu hỏi và trả lời…</div>`;
+  if(it.part===2) body=`<div class="cue"><div class="lb">${exam.mode==='thi'?'PHẦN 2 – TOPIC: CHUẨN BỊ RỒI THU ÂM':'BÀI CUỐI – GHI ÂM BÀI NÓI THEO CHỦ ĐỀ'}</div><h3>${esc(it.card)}</h3>You should say:<ul>${it.prompts.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`;
+  const bad=a&&!(a.text||'').trim();
+  const meta = review ? `<div class="meta"><span>${bad?'<span class="errrec">⚠️ BẢN GHI LỖI – Không phát hiện được giọng nói</span>':''}${a?('⏱ '+a.dur+' giây'):'Chưa trả lời'}</span>${(it.hints||it.vi)?`<button class="link" data-hint="${i}">💡 Xem gợi ý</button>`:''}<button class="link" data-redo="${i}">Trả lời lại</button></div>`
              : `<div class="meta">${a?'<span style="color:var(--g-d);font-weight:600">✓ Đã ghi âm</span>':(cur?'<span style="color:var(--p);font-weight:600">● Câu hiện tại</span>':'')}</div>`;
   return `<div class="qc ${cur?'cur':''}" id="qc${i}"><button class="pb" data-play="${i}" ${a&&a.url?'':'disabled'} aria-label="Nghe lại">${ICON_PLAY}</button><div class="qt">${body}${meta}</div></div>`;
 }
 function renderList(cur){
   const it=exam.items[cur]; const part=it.part===3?1:it.part;
-  const idx=exam.items.map((x,i)=>i).filter(i=>i<=cur&&((exam.items[i].part===3?1:exam.items[i].part)===part));
+  let idx=exam.items.map((x,i)=>i).filter(i=>i<=cur&&((exam.items[i].part===3?1:exam.items[i].part)===part)); if(exam.noText)idx=[cur];
   $('qList').innerHTML=idx.map(i=>cardHTML(exam.items[i],i,i===cur,false)).join('');
   if(it.part===2&&phase==='prep') $('qList').insertAdjacentHTML('beforeend','<textarea class="notes" id="notes" placeholder="📝 Ghi nhanh TỪ KHÓA cho từng gợi ý (không viết cả câu)…"></textarea>');
   bindPlay($('qList'));
@@ -737,17 +782,26 @@ function bindPlay(root){
     if(playing&&playing.btn===b){playing.au.pause();b.innerHTML=ICON_PLAY;playing=null;return}
     if(playing){playing.au.pause();playing.btn.innerHTML=ICON_PLAY}
     const au=new Audio(a.url);au.onended=()=>{b.innerHTML=ICON_PLAY;playing=null};au.play();b.innerHTML=ICON_STOP;playing={au,btn:b}});
+  root.querySelectorAll('[data-hint]').forEach(b=>b.onclick=()=>showHint(+b.dataset.hint));
   root.querySelectorAll('[data-redo]').forEach(b=>b.onclick=async()=>{unlockTTS();const i=+b.dataset.redo;show('scrExam');await runQuestion(i,true);buildReview();show('scrReview')});
 }
+
+function hintHTML(it,noHead){
+  const head=noHead?'':`<b>${esc(qText(it))}</b>`;
+  if(it.part===2) return `<div class="hint">${head}<div class="lv"><b>DÀN Ý</b>${it.prompts.map((p,k)=>`<div>• ${esc(p)}: <i>${esc((it.outline||[])[k]||'')}</i></div>`).join('')}</div><div class="lv"><b>BÀI MẪU</b>${esc(it.a)}<div class="vi">📖 ${esc(it.vi||'')}</div></div></div>`;
+  return `<div class="hint">${head}${it.hints.map(h=>`<div class="lv"><b>${h.lv}</b>${esc(h.en)}<div class="vi">📖 ${esc(h.vi)}</div></div>`).join('')}</div>`;
+}
+function showHint(i){modal(hintHTML(exam.items[i]),[['Đóng','',null]])}
 
 /* ---------- CHẠY ĐỀ ---------- */
 async function runQuestion(i,single){
   const it=exam.items[i], T=TIMES[$('optTime').value];
-  $('examTitle').textContent=exam.title; $('pTitle').textContent=partName(it.part); $('pSub').textContent=`Câu ${i+1}/${exam.items.length} · ${it.unit}`;
+  $('examTitle').textContent=exam.title; $('pTitle').textContent=partName(it.part); $('pSub').textContent=exam.mode==='thi'?(it.part===2?'Topic · chuẩn bị rồi thu âm':`Câu Hỏi ${i+1}/10`):`Câu ${i+1}/${exam.items.length} · ${it.unit}`;
   $('live').textContent=micWarn; $('time').textContent='00:00'; $('barFill').style.width='0';
   $('btnDone').disabled=true; $('btnSkipPrep').classList.add('hidden'); repeatsLeft=1; $('btnRepeat').disabled=false; $('btnRepeat').classList.remove('hidden');
   const isV=it.part==='V'; $('vTools').classList.toggle('hidden',!isV); if(!isV)$('scene').classList.add('hidden');
-  const qSpeech=it.part===2?'This is the last part. You are going to record a talk about a topic. '+it.card+' You should say: '+it.prompts.join('; ')+'. You have one minute to prepare.':it.q;
+  const prepT=exam.prep||T.prep, prepW={60:'one minute',90:'one and a half minutes',120:'two minutes',180:'three minutes'}[prepT]||'two minutes';
+  const qSpeech=it.part===2?(exam.mode==='thi'?'Now, part two. You are going to talk about a topic. ':'This is the last part. You are going to record a talk about a topic. ')+it.card+' You should say: '+it.prompts.join('; ')+'. You have '+prepW+' to prepare.':it.q;
   phase='asking'; renderList(i);
   if(isV){
     $('vTitle').textContent='🎬 '+it.video.title; exam.curVideo=it.video;
@@ -762,7 +816,7 @@ async function runQuestion(i,single){
   while(exam.repeatPromise){const p=exam.repeatPromise;await p;if(exam.repeatPromise===p)exam.repeatPromise=null}
   if(it.part===2){
     phase='prep'; renderList(i); $('btnSkipPrep').classList.remove('hidden');
-    await countdown(T.prep,'📝 Thời gian chuẩn bị – ghi từ khóa vào ô bên trên');
+    await countdown(prepT,'📝 Thời gian chuẩn bị – ghi từ khóa vào ô bên trên');
     $('btnSkipPrep').classList.add('hidden');
     while(exam.repeatPromise){const p=exam.repeatPromise;await p;if(exam.repeatPromise===p)exam.repeatPromise=null}
     await speak('Please start speaking now.');
@@ -770,7 +824,7 @@ async function runQuestion(i,single){
   while(vidPlaying){await vidPlaying}
   $('btnRepeat').disabled=true; beep(); phase='rec'; if(isV)setReplayBtn(); startRec(); startSR(); $('btnDone').disabled=false;
   if(!$('optText').checked) renderList(i);
-  const limit=it.part===1?T.p1:it.part===2?T.p2:it.part===3?T.p3:(it.vq<2?T.p1:T.p3);
+  const limit=it.lim?it.lim:it.part===1?T.p1:it.part===2?T.p2:it.part===3?T.p3:(it.vq<2?T.p1:T.p3);
   await countdown(limit,'Câu trả lời của em đang được ghi âm',true);
   $('btnDone').disabled=true; phase='saving'; setMsg('💾 Đang lưu câu trả lời…');
   const r=await stopRec(); r.text=stopSR(); try{r.sem=await semRelevance(it,r.text)}catch(e){r.sem=null}
@@ -874,7 +928,7 @@ function buildResult(){
   }
   /* Bài làm */
   $('tMy').innerHTML='<div class="card">'+exam.items.map((it,i)=>{const a=answers[i]||{},s=a.score;
-    return `<div class="res-q"><div class="h">Câu ${i+1} · ${partName(it.part).split('·')[1]}${s?`<span class="sc" style="background:${scColor(s.total)}">${s.total.toFixed(1)}</span>`:''}${s&&s.offTopic?'<span class="sc" style="background:var(--r)">LẠC ĐỀ</span>':''}</div>
+    return `<div class="res-q"><div class="h">Câu ${i+1} · ${partName(it.part).split('·')[1]}${s?`<span class="sc" style="background:${scColor(s.total)}">${s.total.toFixed(1)}</span>`:''}${s&&s.offTopic?'<span class="sc" style="background:var(--r)">LẠC ĐỀ</span>':''}${s?`<span class="match">Khớp đề ${Math.round(s.R*10)}%</span>`:''}</div>
     <div>${esc(qText(it))}</div>${a.url?`<audio controls src="${a.url}"></audio>`:'<p class="mut">'+(IS_AND?'Trên Android, máy ưu tiên chấm điểm nên không lưu bản ghi để nghe lại.':'Không có bản ghi âm.')+'</p>'}
     ${a.text?`<div class="trans">🗣️ ${esc(a.text)}</div>`:''}
     ${s?`<div class="mini"><div><b>${s.F.toFixed(1)}</b>Trôi chảy</div><div><b>${s.L.toFixed(1)}</b>Từ vựng</div><div><b>${s.G.toFixed(1)}</b>Ngữ pháp</div><div><b>${s.P.toFixed(1)}</b>Phát âm</div><div><b>${s.R.toFixed(1)}</b>Đúng ý</div></div>`:''}
@@ -889,7 +943,7 @@ function buildResult(){
   const u=exam.unit;
   $('tMod').innerHTML=(u?`<div class="card"><h2>🧩 ${esc(u.grammar.name)}</h2><div class="form">${esc(u.grammar.form)}</div>${u.grammar.ex.map(e=>`<div class="ex">${esc(e)}</div>`).join('')}</div>`:'')+
     '<div class="card"><p class="mut" style="margin-top:0">Cụm từ ăn điểm được <b style="color:var(--p)">in đậm</b>. Bài mẫu để tham khảo cách trả lời, em thay bằng ý của mình.</p>'+
-    exam.items.map((it,i)=>`<div class="res-q"><div class="h">Câu ${i+1}: ${esc(qText(it))}</div><div class="model">${boldPhrases(it.a,it)}</div></div>`).join('')+'</div>';
+    exam.items.map((it,i)=>`<div class="res-q"><div class="h">Câu ${i+1}: ${esc(qText(it))}</div>${(it.hints||it.vi)?hintHTML(it,true):`<div class="model">${boldPhrases(it.a,it)}</div>`}</div>`).join('')+'</div>';
   resTab('tOv');
 }
 function words(t){return t?t.split(/\s+/).filter(Boolean).length:0}
@@ -899,17 +953,17 @@ document.querySelectorAll('#resTabs button').forEach(b=>b.onclick=()=>resTab(b.d
 /* ---------- NÚT ---------- */
 $('btnMenu').onclick=()=>{$('aiStatus2').innerHTML=$('aiStatus').innerHTML;$('drawer').classList.remove('hidden')};
 $('drawer').onclick=e=>{if(e.target.id==='drawer')$('drawer').classList.add('hidden')};
-$('btnInfo').onclick=()=>modal('<b>Cách luyện</b><br>Chọn một Unit → đọc phần <b>Trước khi luyện</b> → <b>Bắt đầu thi</b>. Giáo viên ảo hỏi, nghe tiếng bíp thì nói. Xong cả bài bấm <b>Nộp bài làm</b> để xem điểm, lỗi cần sửa và bài mẫu.',[['Đã hiểu','',null]]);
-$('btnStart').onclick=()=>{unlockTTS();exam.quit=false;runExam()};
+$('btnInfo').onclick=()=>modal('<b>Cách luyện</b><br>Mục <b>🏆 Bài thi</b>: 10 bài thi dự đoán (10 câu hỏi đáp + 1 topic) như trên iCorrect. Mục <b>📚 Luyện theo Unit</b>: chọn một Unit → đọc phần <b>Trước khi luyện</b> → <b>Bắt đầu thi</b>. Giáo viên ảo hỏi, nghe tiếng bíp thì nói. Xong cả bài bấm <b>Nộp bài làm</b> để xem điểm, lỗi cần sửa và bài mẫu.',[['Đã hiểu','',null]]);
+$('btnStart').onclick=()=>{unlockTTS();exam.quit=false;exam.prep=$('prepSel')?+$('prepSel').value:null;runExam()};
 $('btnDone').onclick=finishEarly; $('btnSkipPrep').onclick=finishEarly;
 $('btnRepeat').onclick=()=>{unlockTTS();if(repeatsLeft<1||phase!=='asking'&&phase!=='prep')return;repeatsLeft--;$('btnRepeat').disabled=true;exam.repeatPromise=speak(exam.repeatText,exam.items[exam.idx].part!=='V')};
 $('vPlay').onclick=()=>$('btnReplay').click();
 $('btnReplay').onclick=async()=>{unlockTTS();if(vidReplays<1||phase==='rec'||phase==='saving'||vidPlaying)return;vidReplays--;setReplayBtn();vidPlaying=playVideo(exam.curVideo);await vidPlaying;vidPlaying=null;setReplayBtn();setMsg('⏳ Chuẩn bị trả lời…')};
 $('btnCC').onclick=()=>{cc=!cc;$('btnCC').classList.toggle('on',cc);if($('vCap').textContent&&$('vPlay').classList.contains('hidden'))$('vCap').classList.toggle('hidden',!cc)};
 $('btnQuit').onclick=()=>modal('Em muốn thoát bài thi? Các câu đã ghi âm sẽ mất.',[['Ở lại làm tiếp','g',null],['Thoát','w',()=>{exam.quit=true;finishEarly();if('speechSynthesis' in window)speechSynthesis.cancel();buildHome();show('scrHome')}]]);
-$('btnSubmit').onclick=()=>{const miss=answers.filter(a=>!a||(a.dur||0)<2).length; const go=()=>{buildResult();show('scrResult')};
+$('btnSubmit').onclick=()=>{const miss=answers.filter(a=>!a||(a.dur||0)<2).length; const go=()=>{modal('<div style="text-align:center;font-size:17px">🤖 <b>AI đang chấm bài…</b><br><span class="mut">Đang tổng hợp điểm Phát âm, Ngữ pháp, Từ vựng, Trôi chảy</span></div>',[]);setTimeout(()=>{$('modal').classList.add('hidden');buildResult();show('scrResult')},1800)};
   if(miss) modal(`Còn <b>${miss}</b> câu chưa trả lời hoặc quá ngắn. Em vẫn nộp bài?`,[['Ở lại sửa','g',null],['Nộp bài','w',go]]); else go()};
-$('btnAgain').onclick=()=>prepare(exam.unit?unitExam(exam.unit):(exam.title.startsWith('Đề')?mockExam():introExam()));
+$('btnAgain').onclick=()=>prepare(exam.mode==='thi'?realExam(exam.src):exam.unit?unitExam(exam.unit):(exam.title.startsWith('Đề')?mockExam():introExam()));
 $('btnHome').onclick=$('btnResHome').onclick=()=>{buildHome();show('scrHome')};
 $('btnMic').onclick=async()=>{$('micMsg').textContent='Đang mở micro…';try{await getStream()}catch(e){$('micMsg').textContent='❌ Không mở được micro: '+e.message;return}
   startRec();$('micMsg').textContent='🔴 Hãy nói: “Hello, I am ready for the test.”';
@@ -994,7 +1048,7 @@ async function openTeacher(tab){
 function tTab(t){document.querySelectorAll('#tTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));({tTH:tTongHop,tLL:tLuot,tHS:tHocSinh,tND:tNoiDung})[t]()}
 function cell(v){return v==null?'<td class="mut">–</td>':`<td><b style="color:${scColor(v)}">${v.toFixed(1)}</b></td>`}
 function tTongHop(){
-  const cols=[...Array(12)].map((_,i)=>({k:'Unit '+(i+1),f:x=>x.unit===i+1})).concat([{k:'Thi thử',f:x=>x.title==='Đề thi thử tổng hợp'},{k:'Khởi động',f:x=>x.title==='Khởi động: About you'}]);
+  const cols=[...Array(12)].map((_,i)=>({k:'Unit '+(i+1),f:x=>x.unit===i+1})).concat([{k:'Thi thử',f:x=>x.title==='Đề thi thử tổng hợp'},{k:'Khởi động',f:x=>x.title==='Khởi động: About you'},{k:'Bài thi',f:x=>/^Bài thi/.test(x.title)}]);
   if(!TDATA.hs.length){$('tBody').innerHTML='<div class="card"><p>Chưa có học sinh. Sang tab <b>Học sinh</b> để tạo tài khoản.</p></div>';return}
   const rows=TDATA.hs.map(h=>{const mine=TDATA.kq.filter(x=>x.email===h.id); const avg=mine.length?mine.reduce((a,b)=>a+b.total,0)/mine.length:null;
     return `<tr><th>${esc(h.code)}${h.active?'':' <span class="mut">(khóa)</span>'}</th><td>${mine.length}</td>${cell(avg)}${cols.map(c=>{const m=mine.filter(c.f);return m.length?cell(Math.max(...m.map(x=>x.total))):'<td class="mut">–</td>'}).join('')}<td class="mut">${mine[0]?fmtTime(mine[0].at):''}</td></tr>`}).join('');
@@ -1051,7 +1105,7 @@ async function tNoiDung(){
   $('btnUpND').onclick=async()=>{const f=$('fND').files[0]; if(!f){$('ndMsg').textContent='Chị chọn tệp noi_dung.json trước nhé.';return}
     try{const txt=await f.text(); const d=JSON.parse(txt); if(!d.units||!d.intro) throw new Error('Tệp không đúng định dạng');
       const min=JSON.stringify(d); await FB.setDoc(FB.doc(FB.db,'noidung','anh8'),{json:min,units:d.units.length,at:FB.now()});
-      DATA=d; buildHome(); SEM.docs=null; SEM.docVecs=null; UB=null; QD=null; OWN.clear(); if($('optSR').checked){SEM.loading=null;semInit()}
+      DATA=d; buildHome(); SEM.docs=null; SEM.docVecs=null; UB=null; UBX=null; QD=null; QDX=null; OWN.clear(); OWNX.clear(); if($('optSR').checked){SEM.loading=null;semInit()}
       $('ndMsg').innerHTML=`✅ Đã tải lên ${d.units.length} Unit (${Math.round(min.length/1024)} KB).`; const ip=document.querySelector('#tBody .card p'); if(ip) ip.innerHTML=`Đã có nội dung: <b>${d.units.length} Unit</b>, vừa cập nhật.`}
     catch(e){$('ndMsg').innerHTML='<span class="warn">Lỗi: '+esc(e.code||e.message)+'</span>'}};
 }
