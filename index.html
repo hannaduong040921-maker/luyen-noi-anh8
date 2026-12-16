@@ -502,10 +502,11 @@ function getBest(title){try{return (JSON.parse(localStorage.getItem('lnAnh8Best'
    Thư viện Transformers.js 2.17.2 + mô hình all-MiniLM-L6-v2 (bản nén ~23 MB).
    Lần đầu tải từ mạng, các lần sau trình duyệt dùng bản đã lưu. Câu trả lời không gửi đi đâu.
    Không tải được thì phần mềm chấm bằng từ khóa như cũ. */
-const SEM={pipe:null,loading:null,err:'',vec:new Map(),docs:null,docVecs:null,prep:null};
+const SEM={pipe:null,loading:null,err:'',vec:new Map(),docs:null,docVecs:null,prep:null,fam:{},famDone:{}};
 const SEM_CFG={margin:0.10,abs:0.30,topK:5};
 function semStatus(){const el=document.getElementById('aiStatus');if(!el)return;
   el.innerHTML=SEM.pipe?(SEM.docVecs?'🤖 AI hiểu nghĩa câu: <b style="color:var(--g-d)">sẵn sàng</b>':'🤖 AI hiểu nghĩa câu: đang chuẩn bị ngân hàng câu hỏi…')
+   :SEM.err==='off'?'🤖 Chấm điểm: theo từ khóa (máy này chạy AI không ổn định)'
    :SEM.err?'🤖 AI hiểu nghĩa câu: <b style="color:var(--o)">chưa dùng được</b> (cần mạng lần đầu) – tạm chấm theo từ khóa'
    :'🤖 AI hiểu nghĩa câu: đang tải lần đầu (khoảng 23 MB)…'}
 /* AI chạy trong LUỒNG RIÊNG (Web Worker) để điện thoại không bị đơ khi chuẩn bị ngân hàng câu hỏi */
@@ -528,24 +529,48 @@ async function semStartWorker(){
   SEMW.onerror=e=>{semWait.forEach(w=>w.rej(new Error(e.message||'worker')));semWait.clear()};
   await semCall('init');
 }
+/* CHỐT AN TOÀN: nếu lần trước trang bị trình duyệt đóng khi đang tải AI (máy yếu, hết bộ nhớ),
+   lần sau máy đó tự chuyển sang chấm theo từ khóa – không bao giờ lỗi lặp lại */
+const SEM_IOS=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}
 function semInit(){
+  if(lsGet('lnAiOff')){SEM.err='off';semStatus();return Promise.resolve()}
+  if((+lsGet('lnAiTry')||0)>=2){lsSet('lnAiOff','1');lsSet('lnAiTry',null);SEM.err='off';semStatus();return Promise.resolve()}   /* 2 lần liền chưa tải xong */
   if(SEM.loading) return SEM.loading;
   SEM.loading=(async()=>{
     await new Promise(r=>setTimeout(r,1500));   /* để màn hình hiện xong rồi mới tải AI */
-    try{ await semStartWorker(); SEM.pipe='worker'; }
+    await semLoadPre();
+    lsSet('lnAiTry',String((+lsGet('lnAiTry')||0)+1));
+    try{ await semStartWorker(); SEM.pipe='worker'; await embed('hello, I am ready'); lsSet('lnAiTry',null); }
     catch(e){
-      SEMW=null;
+      SEMW=null; lsSet('lnAiTry',null);
       if(SEM_MOBILE){SEM.err='Máy chưa chạy được AI ở luồng riêng – chấm theo từ khóa';semStatus();return}
       try{const T=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2');T.env.allowLocalModels=false;
         SEM.pipe=await T.pipeline('feature-extraction','Xenova/all-MiniLM-L6-v2',{quantized:true});}
       catch(e2){SEM.err=String(e2&&e2.message||e2);semStatus();return}
     }
+    lsSet('lnAiTry',null);
     try{semStatus(); await semPrepDocs(); semStatus();}catch(e){SEM.err=String(e&&e.message||e);semStatus()}
   })();
   return SEM.loading;
 }
+/* NGÂN HÀNG TÍNH SẴN (vec.json, tạo bằng kich-ban/tinh_san_vec.mjs): điện thoại chỉ phải tính câu học sinh vừa nói */
+function h32(s){let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0}return h.toString(36)}
+let SEM_PRE=null;
+async function semLoadPre(){
+  if(SEM_PRE) return SEM_PRE;
+  try{const j=await fetch('vec.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}); SEM_PRE=j.v||{}}catch(e){SEM_PRE={}}
+  return SEM_PRE;
+}
+function preVec(t){const b=SEM_PRE&&SEM_PRE[h32(t)]; if(!b) return null;
+  const s=atob(b), v=new Float32Array(s.length); let n=0;
+  for(let i=0;i<s.length;i++){let x=s.charCodeAt(i); if(x>127)x-=256; v[i]=x/127; n+=v[i]*v[i]}
+  n=Math.sqrt(n)||1; for(let i=0;i<v.length;i++)v[i]/=n; return v}
 async function embedMany(texts){
-  const key=t=>(t||'').trim().toLowerCase(); const need=[...new Set(texts.map(key))].filter(t=>!SEM.vec.has(t));
+  const key=t=>(t||'').trim().toLowerCase();
+  [...new Set(texts.map(key))].forEach(t=>{if(!SEM.vec.has(t)){const p=preVec(t);if(p)SEM.vec.set(t,p)}});
+  const need=[...new Set(texts.map(key))].filter(t=>!SEM.vec.has(t));
   for(let i=0;i<need.length;i+=16){const part=need.slice(i,i+16);
     let vecs; if(SEMW){vecs=(await semCall('embed',part)).vecs} else {vecs=[];for(const t of part){const o=await SEM.pipe(t,{pooling:'mean',normalize:true});vecs.push(Float32Array.from(o.data))}await new Promise(r=>setTimeout(r,0))}
     part.forEach((t,k)=>SEM.vec.set(t,vecs[k]));}
@@ -563,16 +588,22 @@ function semDocList(){
   (DATA.exams||[]).forEach(e=>{e.qs.forEach(x=>L.push({uid:x.u,key:x.q,g:'E',q:x.q,a:x.a[2].en})); L.push({uid:e.topic.u,key:e.topic.card,g:'ET',q:e.topic.card+' '+e.topic.prompts.join('. '),a:e.topic.a})});
   return SEM.docs=L;
 }
-async function semPrepDocs(){
-  if(SEM.docVecs) return; const L=semDocList();
-  const qv=await embedMany(L.map(d=>d.q)), av=await embedMany(L.map(d=>d.a));
-  SEM.docVecs=L.map((d,i)=>({q:qv[i],a:av[i]}));
+/* chỉ chuẩn bị nhóm câu đang dùng: 'unit' (Q,T,V) hoặc 'exam' (E,ET) – nhẹ máy hơn một nửa */
+function semFam(g){return g==='E'||g==='ET'?'exam':'unit'}
+function semCurFam(){return (typeof exam!=='undefined'&&exam&&exam.mode==='thi')||(typeof homeTab!=='undefined'&&homeTab==='thi')?'exam':'unit'}
+async function semPrepDocs(fam){
+  fam=fam||semCurFam(); if(!SEM.pipe) return;
+  if(SEM.fam[fam]) return SEM.fam[fam];
+  SEM.fam[fam]=(async()=>{const L=semDocList(); const idx=L.map((d,i)=>i).filter(i=>semFam(L[i].g)===fam);
+    const qv=await embedMany(idx.map(i=>L[i].q)), av=await embedMany(idx.map(i=>L[i].a));
+    SEM.docVecs=SEM.docVecs||[]; idx.forEach((i,k)=>SEM.docVecs[i]={q:qv[k],a:av[k]}); SEM.famDone[fam]=true; semStatus()})();
+  return SEM.fam[fam];
 }
 /* độ liên quan theo nghĩa: so với câu đang hỏi và với các câu cùng dạng khác */
 async function semRelevance(it,text){
   if(!SEM.pipe||!SEM.docVecs||!text||text.split(/\s+/).length<3) return null;
   const L=semDocList(); const key=it.q||it.card; const idx=L.findIndex(d=>d.key===key); if(idx<0) return null;
-  const g=L[idx].g; const av=await embed(text);
+  const g=L[idx].g; if(!SEM.famDone[semFam(g)]){semPrepDocs(semFam(g)).catch(()=>{});return null} const av=await embed(text);
   const sc=i=>Math.max(cos(av,SEM.docVecs[i].q),cos(av,SEM.docVecs[i].a));
   const own=sc(idx), ownQ=cos(av,SEM.docVecs[idx].q), ownA=cos(av,SEM.docVecs[idx].a);
   let others=[]; L.forEach((d,i)=>{if(i!==idx&&d.g===g&&!(g==='V'&&d.uid!==L[idx].uid&&false))others.push(sc(i))});
@@ -676,7 +707,7 @@ function knowHTML(u){
   <details class="acc"><summary>🔊 Phát âm trọng tâm: ${esc(p.focus)}</summary><div class="in"><table class="pr">${p.words.map(w=>`<tr><td>${esc(w[0])}</td><td>${esc(w[1])}</td></tr>`).join('')}</table><p>💡 ${esc(p.tip)}</p></div></details></div>`;
 }
 function prepare(ex){
-  exam=ex; answers=new Array(ex.items.length).fill(null);
+  exam=ex; if(typeof SEM!=='undefined'&&SEM.pipe) semPrepDocs(ex.mode==='thi'?'exam':'unit').catch(()=>{}); answers=new Array(ex.items.length).fill(null);
   $('readyTitle').textContent=ex.title; $('knowBox').innerHTML=knowHTML(ex.unit);
   const c={1:0,V:0,2:0}; ex.items.forEach(it=>c[it.part===3?1:it.part]++);
   const T=TIMES[$('optTime').value];
@@ -726,7 +757,7 @@ const SR_MSG={'not-allowed':'⚠ Máy chưa cho phép micro. Bấm biểu tượ
  'network':'⚠ Mất mạng nên máy không nghe được. Kiểm tra wifi/4G.',
  'language-not-supported':'⚠ Máy chưa hỗ trợ nhận giọng tiếng Anh.'};
 const SR_FATAL=['not-allowed','service-not-allowed','audio-capture','language-not-supported'];
-async function getStream(){if(stream)return stream;if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Trình duyệt không hỗ trợ ghi âm');stream=await navigator.mediaDevices.getUserMedia({audio:true});return stream}
+async function getStream(){if(stream)return stream;if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Trình duyệt không hỗ trợ ghi âm');try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})}catch(e){stream=await navigator.mediaDevices.getUserMedia({audio:true})}return stream}
 function mime(){for(const m of ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg']){if(window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m))return m}return ''}
 function startRec(){chunks=[];recStart=Date.now();if(!stream||!window.MediaRecorder){recorder=null;return}const m=mime();recorder=m?new MediaRecorder(stream,{mimeType:m}):new MediaRecorder(stream);recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};recorder.start()}
 function stopRec(){return new Promise(res=>{const dur=Math.round((Date.now()-recStart)/1000);if(!recorder||recorder.state==='inactive'){res({blob:null,url:'',dur});return}recorder.onstop=()=>{const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});res({blob,url:URL.createObjectURL(blob),dur})};recorder.stop()})}
@@ -1105,7 +1136,7 @@ async function tNoiDung(){
   $('btnUpND').onclick=async()=>{const f=$('fND').files[0]; if(!f){$('ndMsg').textContent='Chị chọn tệp noi_dung.json trước nhé.';return}
     try{const txt=await f.text(); const d=JSON.parse(txt); if(!d.units||!d.intro) throw new Error('Tệp không đúng định dạng');
       const min=JSON.stringify(d); await FB.setDoc(FB.doc(FB.db,'noidung','anh8'),{json:min,units:d.units.length,at:FB.now()});
-      DATA=d; buildHome(); SEM.docs=null; SEM.docVecs=null; UB=null; UBX=null; QD=null; QDX=null; OWN.clear(); OWNX.clear(); if($('optSR').checked){SEM.loading=null;semInit()}
+      DATA=d; buildHome(); SEM.docs=null; SEM.docVecs=null; SEM.fam={}; SEM.famDone={}; UB=null; UBX=null; QD=null; QDX=null; OWN.clear(); OWNX.clear(); if($('optSR').checked){SEM.loading=null;semInit()}
       $('ndMsg').innerHTML=`✅ Đã tải lên ${d.units.length} Unit (${Math.round(min.length/1024)} KB).`; const ip=document.querySelector('#tBody .card p'); if(ip) ip.innerHTML=`Đã có nội dung: <b>${d.units.length} Unit</b>, vừa cập nhật.`}
     catch(e){$('ndMsg').innerHTML='<span class="warn">Lỗi: '+esc(e.code||e.message)+'</span>'}};
 }
