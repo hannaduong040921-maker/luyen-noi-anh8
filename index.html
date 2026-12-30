@@ -401,7 +401,7 @@ function unitBanks(ex){
   DATA.units.forEach(u=>{const id=u.id; add(id,(u.lex||'')+' '+u.vocab.map(v=>v[0]).join(' '));
     u.part1.concat(u.part3).forEach(x=>add(id,x.q+' '+x.a)); add(id,u.part2.card+' '+u.part2.prompts.join(' ')+' '+u.part2.a);
     if(u.video){add(id,u.video.scenes.map(s=>s[1]).join(' ')); u.video.qs.forEach(x=>add(id,x.q+' '+x.a))}});
-  if(ex) (DATA.exams||[]).forEach(e=>{e.qs.forEach(x=>add(x.u,x.q+' '+x.a.map(y=>y.en).join(' '))); add(e.topic.u,e.topic.card+' '+e.topic.prompts.join(' ')+' '+e.topic.a)});
+  if(ex) (DATA.exams||[]).forEach(e=>{e.qs.forEach(x=>add(x.u,x.q+' '+x.a.map(y=>y.en).join(' '))); add(e.topic.u,e.topic.card+' '+e.topic.prompts.join(' ')+' '+e.topic.a+' '+(e.lex||'')+' '+(e.vocab||[]).map(v=>v[0]).join(' '))});
   Object.keys(B).forEach(k=>B[k]=[...B[k]]); if(ex)UBX=B; else UB=B; return B;
 }
 function topicRatio(uniq,uid,ex){
@@ -475,7 +475,7 @@ function scoreAnswer(it,a){
   const mHit=mBank.filter(b=>uniq.some(u=>same(u,b))).length;
   const dens=uniq.length?onTopic.length/uniq.length:0;
   const needHit={short:3,ext:3,vop:3,topic:6,fact:3}[k];
-  const uid=/^Unit (\d+)/.test(it.unit||'')?+RegExp.$1:0;
+  const uid=it.uid!=null?it.uid:/^Unit (\d+)/.test(it.unit||'')?+RegExp.$1:0;
   const ratio=topicRatio(uniq,uid,!!it.ex);
   const mNeed=Math.max(1,Math.min(3,Math.ceil(mBank.filter(w=>!qBank.includes(w)).length*0.5)));
   let Rr = k==='fact' ? clamp(mHit/mNeed)*clamp(dens/0.3) : clamp(onTopic.length/needHit)*clamp(dens/0.4)*clamp(ratio/0.6);
@@ -585,7 +585,7 @@ function semDocList(){
   DATA.units.forEach(u=>{u.part1.concat(u.part3).forEach(x=>L.push({uid:u.id,key:x.q,g:'Q',q:x.q,a:x.a}));
     L.push({uid:u.id,key:u.part2.card,g:'T',q:u.part2.card+' '+u.part2.prompts.join('. '),a:u.part2.a});
     if(u.video){const vt=u.video.scenes.map(s=>s[1]).join(' ');u.video.qs.forEach(x=>L.push({uid:u.id,key:x.q,g:'V',q:x.q,a:x.a,ctx:vt}))}});
-  (DATA.exams||[]).forEach(e=>{e.qs.forEach(x=>L.push({uid:x.u,key:x.q,g:'E',q:x.q,a:x.a[2].en})); L.push({uid:e.topic.u,key:e.topic.card,g:'ET',q:e.topic.card+' '+e.topic.prompts.join('. '),a:e.topic.a})});
+  (DATA.exams||[]).forEach(e=>{e.qs.forEach(x=>L.push({uid:x.u,key:x.q,g:'E',q:x.q,a:x.a[x.a.length-1].en})); L.push({uid:e.topic.u,key:e.topic.card,g:'ET',q:e.topic.card+' '+e.topic.prompts.join('. '),a:e.topic.a})});
   return SEM.docs=L;
 }
 /* chỉ chuẩn bị nhóm câu đang dùng: 'unit' (Q,T,V) hoặc 'exam' (E,ET) – nhẹ máy hơn một nửa */
@@ -633,7 +633,7 @@ function modal(txt,btns){$('modalTxt').innerHTML=txt;const b=$('modalBtns');b.in
 document.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>{buildHome();show(b.dataset.back)});
 
 /* ---------- DANH SÁCH ---------- */
-function partName(p){if(exam&&exam.mode==='thi')return p===2?'Phần 2 · Nói theo topic':'Phần 1 · Trả lời 10 câu hỏi';return p==='V'?'Phần 2 · Xem video và trả lời':p===2?'Phần 3 · Nói theo chủ đề':'Phần 1 · Trả lời câu hỏi'}
+function partName(p){if(exam&&exam.kind==='topic')return p===2?'Phần 1 · Nói theo topic':'Phần 2 · Câu hỏi của giám khảo';if(exam&&exam.mode==='thi')return p===2?'Phần 2 · Nói theo topic':'Phần 1 · Trả lời 10 câu hỏi';return p==='V'?'Phần 2 · Xem video và trả lời':p===2?'Phần 3 · Nói theo chủ đề':'Phần 1 · Trả lời câu hỏi'}
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function unitExam(u){
   const it=[]; const tag='Unit '+u.id;
@@ -656,12 +656,21 @@ function mockExam(){
 }
 /* BÀI THI: khuôn "Tài Năng TA 2026" trên iCorrect – 10 câu hỏi đáp (nghe, không hiện chữ, 60 giây) + 1 topic */
 function realExam(e){
+  if(e.kind==='topic'){
+    const tag='Topic '+e.tn, t=e.topic;
+    const it=[{part:2,ex:1,uid:e.uid,lim:180,card:t.card,prompts:t.prompts,a:t.a,vi:t.vi,outline:t.outline,unit:tag,vocab:e.vocab,lex:e.lex}];
+    e.qs.forEach(x=>it.push({part:3,ex:1,uid:e.uid,q:x.q,a:x.a[x.a.length-1].en,hints:x.a,lim:60,unit:tag,vocab:e.vocab,lex:e.lex}));
+    return {title:e.title,items:it,mode:'thi',kind:'topic',src:e,noText:true};
+  }
   const it=e.qs.map(x=>{const u=x.u?DATA.units.find(z=>z.id===x.u):null;
-    return {part:x.k==='ext'?3:1,ex:1,q:x.q,a:x.a[2].en,hints:x.a,lim:60,unit:u?'Unit '+u.id:'Làm quen',vocab:u?u.vocab:null,lex:u?u.lex:DATA.intro.lex}});
+    return {part:x.k==='ext'?3:1,ex:1,q:x.q,a:x.a[x.a.length-1].en,hints:x.a,lim:60,unit:u?'Unit '+u.id:'Làm quen',vocab:u?u.vocab:null,lex:u?u.lex:DATA.intro.lex}});
   const t=e.topic,u=DATA.units.find(z=>z.id===t.u);
   it.push({part:2,ex:1,card:t.card,prompts:t.prompts,a:t.a,vi:t.vi,outline:t.outline,unit:'Unit '+u.id,vocab:u.vocab,lex:u.lex});
   return {title:e.title,items:it,mode:'thi',src:e,noText:true};
 }
+/* ghi nguồn tài liệu topic (chị yêu cầu 30/12/2026) */
+function srcTxt(e){return '📄 Đề topic và câu hỏi giám khảo: theo tài liệu của '+(e.nguon||'cô Nguyễn Thị Dậu')+'. Bài nói mẫu, câu trả lời mẫu và bản dịch: © SpeakUp English 8 – cô Dương Việt Linh.'}
+function srcNote(e){$('hwList').insertAdjacentHTML('beforeend',`<p class="mut" style="font-size:12.5px;margin:-4px 4px 8px;font-style:italic">${esc(srcTxt(e))}</p>`)}
 function secHead(t,sub){$('hwList').insertAdjacentHTML('beforeend',`<div class="sec">${t}${sub?' <small>· '+sub+'</small>':''}</div>`)}
 function hwCard(badge,title,sub,status,fn,ok,cls){
   const b=document.createElement('button'); b.className='hw';
@@ -674,10 +683,14 @@ function buildHome(){
   try{localStorage.setItem('lnTab',homeTab)}catch(e){}
   if(homeTab==='thi'){
     $('filterTxt').textContent='Dự đoán đề Bán kết OTE · khuôn iCorrect “Tài Năng TA 2026”';
-    secHead('🏆 10 bài thi dự đoán','10 câu hỏi đáp + 1 topic');
-    (DATA.exams||[]).forEach(e=>{const s=S[e.title];
-      hwCard(s?s.best.toFixed(1):String(e.id).padStart(2,'0'), e.title, '10 câu + topic · Unit '+e.units.join(', '),
-        s?[`Đã thi ${s.n} lần`,'done']:['Chưa thi','todo'], ()=>prepare(realExam(e)), !!s, 'thi')});
+    const EX=DATA.exams||[], card=e=>{const s=S[e.title];
+      hwCard(s?s.best.toFixed(1):String(e.id).padStart(2,'0'), e.title,
+        e.kind==='topic'?'Topic '+e.tn+' · '+esc(e.topic.card):'10 câu + topic · Unit '+e.units.join(', '),
+        s?[`Đã thi ${s.n} lần`,'done']:['Chưa thi','todo'], ()=>prepare(realExam(e)), !!s, 'thi')};
+    const g1=EX.filter(e=>e.kind!=='topic'), g2=EX.filter(e=>e.kind==='topic'&&e.red), g3=EX.filter(e=>e.kind==='topic'&&!e.red), rg=L=>L.length?L[0].id+'–'+L[L.length-1].id:'';
+    if(g1.length){secHead('🏆 Bài thi '+rg(g1)+' · dự đoán đề iCorrect','10 câu hỏi đáp + 1 topic'); g1.forEach(card)}
+    if(g2.length){secHead('🎤 Bài thi '+rg(g2)+' · ôn topic cô đã dạy trên lớp','nói theo topic + câu hỏi giám khảo'); srcNote(g2[0]); g2.forEach(card)}
+    if(g3.length){secHead('🆕 Bài thi '+rg(g3)+' · topic mới','nói theo topic + câu hỏi giám khảo'); srcNote(g3[0]); g3.forEach(card)}
     if(!(DATA.exams||[]).length) $('hwList').insertAdjacentHTML('beforeend','<p class="mut" style="text-align:center">Cô giáo chưa nạp bài thi. Hãy báo cô tải lại nội dung.</p>');
     return;
   }
@@ -711,6 +724,16 @@ function prepare(ex){
   $('readyTitle').textContent=ex.title; $('knowBox').innerHTML=knowHTML(ex.unit);
   const c={1:0,V:0,2:0}; ex.items.forEach(it=>c[it.part===3?1:it.part]++);
   const T=TIMES[$('optTime').value];
+  if(ex.kind==='topic'){
+    const e=ex.src;
+    $('knowBox').innerHTML=`<div class="card"><h2>🎤 ${esc(ex.title)} – Topic ${e.tn}</h2><p style="font-size:16px"><b>${esc(e.topic.card)}</b></p>
+    <details class="acc" open><summary>🔤 Từ vựng chủ đề</summary><div class="in chips">${e.vocab.map(v=>`<span class="chip">${esc(v[0])} <i>· ${esc(v[1])}</i></span>`).join('')}</div></details>
+    <p>💡 <b>Như vòng thi thật:</b> em đọc thẻ topic, chuẩn bị rồi nói. Nói đủ <b>3 ý</b> theo thứ tự, mở bài – thân bài – kết luận, dùng từ nối <i>Firstly, Secondly, Finally, In conclusion</i>. Sau đó giám khảo hỏi thêm ${e.qs.length} câu – chỉ được <b>nghe</b>, không hiện chữ.</p><p class="mut" style="font-size:12.5px;font-style:italic;margin-bottom:0">${esc(srcTxt(e))}</p></div>`;
+    $('structList').innerHTML=`<li><b>Phần 1 – Nói theo topic:</b> đọc thẻ đề, chuẩn bị <select id="prepSel" style="font:inherit;padding:2px 4px;border-radius:6px"><option value="120">2 phút</option><option value="180">3 phút</option></select> (ghi từ khóa), rồi thu âm tối đa 3 phút.</li>
+     <li><b>Phần 2 – Câu hỏi của giám khảo:</b> ${e.qs.length} câu, nghe rồi trả lời, mỗi câu tối đa 60 giây, được nhắc lại 1 lần.</li>
+     <li><b>Nộp bài:</b> nghe lại, <b>Xem gợi ý</b> (dàn ý, bài nói mẫu, câu trả lời mẫu kèm dịch), rồi bấm <b>Nộp bài làm</b> để AI chấm.</li>`;
+    show('scrReady'); return;
+  }
   if(ex.mode==='thi'){
     const tp=ex.src.units.map(x=>{const u=DATA.units.find(z=>z.id===x);return 'Unit '+x+(u?': '+u.title:'')}).join(' · ');
     $('knowBox').innerHTML=`<div class="card"><h2>🏆 ${esc(ex.title)} – thi như thật</h2><p>Chủ đề: <b>${esc(tp)}</b></p>
@@ -795,8 +818,8 @@ function qText(it){return it.part===2?it.card:it.q}
 function cardHTML(it,i,cur,review){
   const a=answers[i]; const mask=!$('optText').checked&&it.part!=='V'&&it.part!==2&&cur&&phase==='asking';
   let body=`<div class="q ${mask?'mask':''}">${esc(qText(it))}</div>`;
-  if(exam.noText&&!review&&it.part!==2) body=`<div class="q" style="color:var(--mut)">🎧 Câu hỏi ${i+1}/10 – hãy lắng nghe câu hỏi và trả lời…</div>`;
-  if(it.part===2) body=`<div class="cue"><div class="lb">${exam.mode==='thi'?'PHẦN 2 – TOPIC: CHUẨN BỊ RỒI THU ÂM':'BÀI CUỐI – GHI ÂM BÀI NÓI THEO CHỦ ĐỀ'}</div><h3>${esc(it.card)}</h3>You should say:<ul>${it.prompts.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`;
+  if(exam.noText&&!review&&it.part!==2) body=`<div class="q" style="color:var(--mut)">🎧 ${exam.kind==='topic'?'Câu hỏi giám khảo '+i+'/'+(exam.items.length-1):'Câu hỏi '+(i+1)+'/10'} – hãy lắng nghe câu hỏi và trả lời…</div>`;
+  if(it.part===2) body=`<div class="cue"><div class="lb">${exam.kind==='topic'?'PHẦN 1 – TOPIC '+exam.src.tn+': CHUẨN BỊ RỒI THU ÂM':exam.mode==='thi'?'PHẦN 2 – TOPIC: CHUẨN BỊ RỒI THU ÂM':'BÀI CUỐI – GHI ÂM BÀI NÓI THEO CHỦ ĐỀ'}</div><h3>${esc(it.card)}</h3>${exam.kind==='topic'?'You should talk about:':'You should say:'}<ul>${it.prompts.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`;
   const bad=a&&!(a.text||'').trim();
   const meta = review ? `<div class="meta"><span>${bad?'<span class="errrec">⚠️ BẢN GHI LỖI – Không phát hiện được giọng nói</span>':''}${a?('⏱ '+a.dur+' giây'):'Chưa trả lời'}</span>${(it.hints||it.vi)?`<button class="link" data-hint="${i}">💡 Xem gợi ý</button>`:''}<button class="link" data-redo="${i}">Trả lời lại</button></div>`
              : `<div class="meta">${a?'<span style="color:var(--g-d);font-weight:600">✓ Đã ghi âm</span>':(cur?'<span style="color:var(--p);font-weight:600">● Câu hiện tại</span>':'')}</div>`;
@@ -821,7 +844,8 @@ function bindPlay(root){
 
 function hintHTML(it,noHead){
   const head=noHead?'':`<b>${esc(qText(it))}</b>`;
-  if(it.part===2) return `<div class="hint">${head}<div class="lv"><b>DÀN Ý</b>${it.prompts.map((p,k)=>`<div>• ${esc(p)}: <i>${esc((it.outline||[])[k]||'')}</i></div>`).join('')}</div><div class="lv"><b>BÀI MẪU</b>${esc(it.a)}<div class="vi">📖 ${esc(it.vi||'')}</div></div></div>`;
+  const sn=exam&&exam.kind==='topic'?`<p class="mut" style="font-size:12.5px;font-style:italic;margin:4px 0">${esc(srcTxt(exam.src))}</p>`:'';
+  if(it.part===2) return `<div class="hint">${head}${sn}<div class="lv"><b>DÀN Ý</b>${it.prompts.map((p,k)=>`<div>• ${p.length>60?'<b style="background:none;color:var(--p);padding:0">Ý '+(k+1)+':</b>':esc(p)+':'} <i>${esc((it.outline||[])[k]||'')}</i></div>`).join('')}</div><div class="lv"><b>BÀI MẪU</b>${esc(it.a)}<div class="vi">📖 ${esc(it.vi||'')}</div></div></div>`;
   return `<div class="hint">${head}${it.hints.map(h=>`<div class="lv"><b>${h.lv}</b>${esc(h.en)}<div class="vi">📖 ${esc(h.vi)}</div></div>`).join('')}</div>`;
 }
 function showHint(i){modal(hintHTML(exam.items[i]),[['Đóng','',null]])}
@@ -829,12 +853,12 @@ function showHint(i){modal(hintHTML(exam.items[i]),[['Đóng','',null]])}
 /* ---------- CHẠY ĐỀ ---------- */
 async function runQuestion(i,single){
   const it=exam.items[i], T=TIMES[$('optTime').value];
-  $('examTitle').textContent=exam.title; $('pTitle').textContent=partName(it.part); $('pSub').textContent=exam.mode==='thi'?(it.part===2?'Topic · chuẩn bị rồi thu âm':`Câu Hỏi ${i+1}/10`):`Câu ${i+1}/${exam.items.length} · ${it.unit}`;
+  $('examTitle').textContent=exam.title; $('pTitle').textContent=partName(it.part); $('pSub').textContent=exam.kind==='topic'?(it.part===2?'Topic '+exam.src.tn+' · chuẩn bị rồi thu âm':`Câu hỏi giám khảo ${i}/${exam.items.length-1}`):exam.mode==='thi'?(it.part===2?'Topic · chuẩn bị rồi thu âm':`Câu Hỏi ${i+1}/10`):`Câu ${i+1}/${exam.items.length} · ${it.unit}`;
   $('live').textContent=micWarn; $('time').textContent='00:00'; $('barFill').style.width='0';
   $('btnDone').disabled=true; $('btnSkipPrep').classList.add('hidden'); repeatsLeft=1; $('btnRepeat').disabled=false; $('btnRepeat').classList.remove('hidden');
   const isV=it.part==='V'; $('vTools').classList.toggle('hidden',!isV); if(!isV)$('scene').classList.add('hidden');
   const prepT=exam.prep||T.prep, prepW={60:'one minute',90:'one and a half minutes',120:'two minutes',180:'three minutes'}[prepT]||'two minutes';
-  const qSpeech=it.part===2?(exam.mode==='thi'?'Now, part two. You are going to talk about a topic. ':'This is the last part. You are going to record a talk about a topic. ')+it.card+' You should say: '+it.prompts.join('; ')+'. You have '+prepW+' to prepare.':it.q;
+  const qSpeech=it.part===2?(exam.kind==='topic'?'You are going to talk about a topic. ':exam.mode==='thi'?'Now, part two. You are going to talk about a topic. ':'This is the last part. You are going to record a talk about a topic. ')+it.card+(exam.kind==='topic'?' You should talk about the three points on the card.':' You should say: '+it.prompts.join('; ')+'.')+' You have '+prepW+' to prepare.':it.q;
   phase='asking'; renderList(i);
   if(isV){
     $('vTitle').textContent='🎬 '+it.video.title; exam.curVideo=it.video;
@@ -843,6 +867,7 @@ async function runQuestion(i,single){
     setReplayBtn();
   }
   setMsg('🔊 Giáo viên ảo đang hỏi…'); exam.repeatText=qSpeech; exam.repeatPromise=null;
+  if(exam.kind==='topic'&&i===1&&!single) await speak('Thank you. Now I would like to ask you some questions.');
   if(isV) $('examiner').classList.remove('talking');
   await speak(qSpeech,!isV);
   if(it.part!==2) await countdown(3,'⏳ Chuẩn bị trả lời…');
@@ -1081,7 +1106,7 @@ async function openTeacher(tab){
 function tTab(t){document.querySelectorAll('#tTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));({tTH:tTongHop,tLL:tLuot,tHS:tHocSinh,tND:tNoiDung})[t]()}
 function cell(v){return v==null?'<td class="mut">–</td>':`<td><b style="color:${scColor(v)}">${v.toFixed(1)}</b></td>`}
 function tTongHop(){
-  const cols=[...Array(12)].map((_,i)=>({k:'Unit '+(i+1),f:x=>x.unit===i+1})).concat([{k:'Thi thử',f:x=>x.title==='Đề thi thử tổng hợp'},{k:'Khởi động',f:x=>x.title==='Khởi động: About you'},{k:'Bài thi',f:x=>/^Bài thi/.test(x.title)}]);
+  const cols=[...Array(12)].map((_,i)=>({k:'Unit '+(i+1),f:x=>x.unit===i+1})).concat([{k:'Thi thử',f:x=>x.title==='Đề thi thử tổng hợp'},{k:'Khởi động',f:x=>x.title==='Khởi động: About you'},{k:'Thi 1–10',f:x=>/^Bài thi (0\d|10)$/.test(x.title)},{k:'Topic 11–25',f:x=>/^Bài thi (1[1-9]|2[0-5])$/.test(x.title)},{k:'Topic 26–36',f:x=>/^Bài thi (2[6-9]|3\d)$/.test(x.title)}]);
   if(!TDATA.hs.length){$('tBody').innerHTML='<div class="card"><p>Chưa có học sinh. Sang tab <b>Học sinh</b> để tạo tài khoản.</p></div>';return}
   const rows=TDATA.hs.map(h=>{const mine=TDATA.kq.filter(x=>x.email===h.id); const avg=mine.length?mine.reduce((a,b)=>a+b.total,0)/mine.length:null;
     return `<tr><th>${esc(h.code)}${h.active?'':' <span class="mut">(khóa)</span>'}</th><td>${mine.length}</td>${cell(avg)}${cols.map(c=>{const m=mine.filter(c.f);return m.length?cell(Math.max(...m.map(x=>x.total))):'<td class="mut">–</td>'}).join('')}<td class="mut">${mine[0]?fmtTime(mine[0].at):''}</td></tr>`}).join('');
