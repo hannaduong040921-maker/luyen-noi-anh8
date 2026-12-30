@@ -329,8 +329,8 @@ table.tb th:first-child{text-align:left;position:sticky;left:0;background:#fff}
   <div class="it" id="itLogout" style="cursor:pointer;color:var(--r);font-weight:600">⎋ Đăng xuất</div>
   <div class="it"><label><input type="checkbox" id="optSR" checked><span><b>Chấm điểm tự động</b><br><span class="mut">Máy nghe chữ em nói rồi chấm. Cần mạng, dùng Chrome. Giọng nói được gửi tới dịch vụ nhận dạng giọng nói của Google; phần mềm không lưu.</span></span></label></div>
   <div class="it"><label><input type="checkbox" id="optText" checked><span><b>Hiện chữ câu hỏi</b><br><span class="mut">Bỏ chọn để luyện nghe như khi thi khó (chữ bị làm mờ).</span></span></label></div>
-  <div class="it">Giọng giáo viên ảo<select id="optVoice"><option value="en-GB">Anh – Anh</option><option value="en-US">Anh – Mỹ</option></select></div>
-  <div class="it">Tốc độ đọc<select id="optRate"><option value="0.8">Chậm</option><option value="0.9" selected>Vừa</option><option value="1">Bình thường</option></select></div>
+  <div class="it">Giọng giáo viên ảo<select id="optVoice"><option value="en-US" selected>Anh – Mỹ</option><option value="en-GB">Anh – Anh</option></select></div>
+  <div class="it">Tốc độ đọc<select id="optRate"><option value="0.75">Chậm</option><option value="0.85" selected>Vừa</option><option value="0.95">Bình thường</option></select></div>
   <div class="it">Thời gian trả lời<select id="optTime"><option value="std">Chuẩn: câu ngắn 30 giây · câu mở rộng 45 giây · Topic chuẩn bị 1 phút, nói 2 phút</option><option value="easy">Rộng hơn: 45 giây · 60 giây · chuẩn bị 1,5 phút, nói 2 phút</option></select></div>
   <div class="it mut" id="aiStatus2"></div>
   <div class="it mut">Bản ghi âm chỉ nằm trên máy, tải lại trang là mất. Cấu trúc mô phỏng phòng thi nói với giáo viên ảo: Phần 1 trả lời câu hỏi · Phần 2 xem video rồi trả lời · Phần 3 ghi âm bài nói theo chủ đề.<br><br><b style="color:var(--p)">© 2026 Ms. Duong Viet Linh. All rights reserved.</b></div>
@@ -720,7 +720,7 @@ function knowHTML(u){
   <details class="acc"><summary>🔊 Phát âm trọng tâm: ${esc(p.focus)}</summary><div class="in"><table class="pr">${p.words.map(w=>`<tr><td>${esc(w[0])}</td><td>${esc(w[1])}</td></tr>`).join('')}</table><p>💡 ${esc(p.tip)}</p></div></details></div>`;
 }
 function prepare(ex){
-  exam=ex; if(typeof SEM!=='undefined'&&SEM.pipe) semPrepDocs(ex.mode==='thi'?'exam':'unit').catch(()=>{}); answers=new Array(ex.items.length).fill(null);
+  exam=ex; try{audPacksFor(ex).forEach(audPack)}catch(e){} if(typeof SEM!=='undefined'&&SEM.pipe) semPrepDocs(ex.mode==='thi'?'exam':'unit').catch(()=>{}); answers=new Array(ex.items.length).fill(null);
   $('readyTitle').textContent=ex.title; $('knowBox').innerHTML=knowHTML(ex.unit);
   const c={1:0,V:0,2:0}; ex.items.forEach(it=>c[it.part===3?1:it.part]++);
   const T=TIMES[$('optTime').value];
@@ -751,15 +751,62 @@ function prepare(ex){
 }
 
 /* ---------- GIỌNG ĐỌC ---------- */
-let voices=[]; function loadVoices(){voices=speechSynthesis.getVoices()} if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
-function pickVoice(lang){const L=voices.filter(v=>v.lang&&v.lang.replace('_','-').toLowerCase().startsWith(lang.toLowerCase()));return L.find(v=>/natural|online|google|neural/i.test(v.name))||L[0]||voices.find(v=>/^en/i.test(v.lang))||null}
+/* GIỌNG ĐỌC: tự chọn giọng rõ nhất có trên máy, học sinh không phải chọn (chị yêu cầu 30/12/2026) */
+let voices=[];
+const V_GOOD=/natural|neural|premium|enhanced|google (us|uk) english|samantha|\bava\b|allison|susan \(|daniel|karen|moira|serena|tessa|aria|jenny|libby|sonia|\bguy\b|ryan|michelle|emma|brian|andrew/i;
+const V_FUN=/albert|bad news|good news|bahh|bells|boing|bubbles|cellos|wobble|jester|organ|superstar|trinoids|whisper|zarvox|fred|junior|ralph|kathy|grandma|grandpa|rocko|shelley|\bflo\b|eddy|reed|sandy|eloquence|espeak/i;
+function vScore(v){let s=0;if(/natural|neural|premium|enhanced/i.test(v.name))s+=6;if(V_GOOD.test(v.name))s+=3;if(/google/i.test(v.name))s+=2;
+  if(/^microsoft (david|zira|mark|hazel|george|james|linda|richard|catherine|susan)( desktop)?( -|$)/i.test(v.name))s-=4;if(/compact/i.test(v.voiceURI||''))s-=3;if(V_FUN.test(v.name))s-=20;return s}
+function enVoices(lang){return voices.filter(v=>v.lang&&v.lang.replace('_','-').toLowerCase().startsWith(lang.toLowerCase())&&vScore(v)>-20).sort((a,b)=>vScore(b)-vScore(a))}
+function vPref(){try{return JSON.parse(localStorage.getItem('lnVoice')||'{}')}catch(e){return {}}}
+function vSave(){try{localStorage.setItem('lnVoice',JSON.stringify({acc:$('optVoice').value,name:$('optVoiceName').value,rate:$('optRate').value}))}catch(e){}}
+function fillVoiceSel(){const sel=$('optVoiceName'); if(!sel)return; const L=enVoices($('optVoice').value), p=vPref();
+  sel.innerHTML=L.length?L.map((v,k)=>`<option value="${esc(v.voiceURI)}">${k===0?'⭐ ':''}${esc(v.name.replace(/^Microsoft |^Google /,'').replace(/ - .*$/,''))}</option>`).join(''):'<option value="">(giọng mặc định của máy)</option>';
+  if(p.name&&L.some(v=>v.voiceURI===p.name))sel.value=p.name}
+function loadVoices(){voices=speechSynthesis.getVoices();fillVoiceSel()}
+(()=>{const p=vPref(); if(p.acc)$('optVoice').value=p.acc; if(p.rate&&[...$('optRate').options].some(o=>o.value===p.rate))$('optRate').value=p.rate})();
+if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
+function pickVoice(lang){const want=$('optVoiceName')&&$('optVoiceName').value; const L=enVoices(lang);
+  return (want&&L.find(v=>v.voiceURI===want))||L[0]||voices.find(v=>/^en/i.test(v.lang))||null}
+$('optVoice').addEventListener('change',()=>{fillVoiceSel();vSave()});
+$('optRate').addEventListener('change',vSave);
 const IS_IOS=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 /* Safari iPhone chỉ cho phát giọng đọc sau một lần chạm tay: gọi hàm này NGAY trong sự kiện bấm */
-function unlockTTS(){try{if(!('speechSynthesis' in window))return;const u=new SpeechSynthesisUtterance(' ');u.volume=0.05;u.lang='en-GB';speechSynthesis.speak(u)}catch(e){}}
-function speak(text,anim=true){
+/* GIỌNG THU SẴN – en-US-AvaNeural (kich-ban/tao_giong_doc.py → giong/*.json). Câu nào chưa có thì máy tự đọc như cũ. */
+const AUD={}, AUD_LOAD={}; let VA=null, VA_OK=false, vaCur=null;
+const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+function audPack(g){if(AUD_LOAD[g])return AUD_LOAD[g];
+  AUD_LOAD[g]=fetch('giong/'+g+'.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>{Object.assign(AUD,j.a)}).catch(()=>{delete AUD_LOAD[g]});
+  return AUD_LOAD[g]}
+function audPacksFor(ex){const S=new Set(['chung']); if(ex.src)S.add('e'+String(ex.src.id).padStart(2,'0'));
+  else ex.items.forEach(it=>{const m=/^Unit (\d+)/.exec(it.unit||''); if(m)S.add('u'+m[1].padStart(2,'0')); if(it.unit==='Khởi động')S.add('intro')});
+  return [...S]}
+function hKey(s){let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0}return h.toString(36)}
+function b64Url(b){const bin=atob(b),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return URL.createObjectURL(new Blob([a],{type:'audio/mpeg'}))}
+function stopVoice(){try{if('speechSynthesis' in window)speechSynthesis.cancel()}catch(e){} try{if(VA){VA.pause()} if(vaCur){const f=vaCur;vaCur=null;f()}}catch(e){}}
+/* Safari iPhone: chỉ phát âm thanh sau một lần chạm tay → mở khóa trình phát một lần trong sự kiện bấm */
+function unlockVA(){if(VA_OK)return;try{if(!VA){VA=new Audio();VA.preload='auto'} VA.src=SILENT; const p=VA.play(); VA_OK=true; if(p&&p.catch)p.catch(()=>{VA_OK=false})}catch(e){}}
+function playClip(b64,anim){return new Promise(res=>{
+  const url=b64Url(b64); let done=false;
+  const fin=()=>{if(done)return;done=true;vaCur=null;$('examiner').classList.remove('talking');try{URL.revokeObjectURL(url)}catch(e){}res(true)};
+  const fail=()=>{if(done)return;done=true;vaCur=null;$('examiner').classList.remove('talking');res(false)};
+  try{ if(!VA){VA=new Audio()} VA.onended=fin; VA.onerror=fail; VA.src=url;
+    VA.playbackRate={'0.75':0.88,'0.85':1,'0.95':1.1}[$('optRate').value]||1;
+    if(anim)$('examiner').classList.add('talking'); vaCur=fin;
+    const p=VA.play(); if(p&&p.catch)p.catch(fail);
+    setTimeout(()=>{if(!done&&VA.paused&&VA.currentTime===0)fail()},4000);   /* máy chặn phát → đọc bằng giọng máy */
+    setTimeout(fin,180000);
+  }catch(e){fail()} })}
+function unlockTTS(){unlockVA();try{if(!('speechSynthesis' in window))return;const u=new SpeechSynthesisUtterance(' ');u.volume=0.05;u.lang='en-GB';speechSynthesis.speak(u)}catch(e){}}
+async function speak(text,anim=true){
+  const b=AUD[hKey(String(text).trim())];
+  if(b){ stopVoice(); if(await playClip(b,anim)) return; }
+  return speakTTS(text,anim);
+}
+function speakTTS(text,anim=true){
   return new Promise(res=>{
     if(!('speechSynthesis' in window)){res();return}
-    const busy=speechSynthesis.speaking||speechSynthesis.pending; speechSynthesis.cancel();
+    const busy=speechSynthesis.speaking||speechSynthesis.pending; speechSynthesis.cancel(); try{if(VA)VA.pause()}catch(e){}
     const u=new SpeechSynthesisUtterance(text),lang=$('optVoice').value; u.lang=lang; const v=pickVoice(lang); if(v)u.voice=v; u.rate=parseFloat($('optRate').value);
     if(anim)$('examiner').classList.add('talking');
     let done=false; const fin=()=>{if(done)return;done=true;$('examiner').classList.remove('talking');res()};
@@ -890,12 +937,13 @@ async function runQuestion(i,single){
   renderList(i);
 }
 async function runExam(){
-  show('scrExam'); micWarn='';
+  show('scrExam'); micWarn=''; setMsg('⏳ Đang chuẩn bị giọng giáo viên…');
+  await Promise.race([Promise.all(audPacksFor(exam).map(audPack)),new Promise(r=>setTimeout(r,8000))]);
   if(!(window.SpeechRecognition||window.webkitSpeechRecognition)) micWarn='⚠ Trình duyệt này không chấm điểm được. Hãy mở link bằng Google Chrome (Android, máy tính) hoặc Safari (iPhone), không mở trong Zalo.';
   if(IS_AND){ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null} }
   else { try{await getStream()}catch(e){micWarn=micWarn||'⚠ Không mở được micro ('+e.message+'). Em vẫn luyện được nhưng sẽ không có bản ghi âm.'} }
   for(let i=0;i<exam.items.length;i++){exam.idx=i;await runQuestion(i);if(exam.quit)return}
-  if('speechSynthesis' in window)speechSynthesis.cancel();
+  stopVoice();
   buildReview(); show('scrReview');
 }
 function buildReview(){$('rvList').innerHTML=exam.items.map((it,i)=>cardHTML(it,i,false,true)).join('');bindPlay($('rvList'))}
@@ -1018,7 +1066,7 @@ $('btnRepeat').onclick=()=>{unlockTTS();if(repeatsLeft<1||phase!=='asking'&&phas
 $('vPlay').onclick=()=>$('btnReplay').click();
 $('btnReplay').onclick=async()=>{unlockTTS();if(vidReplays<1||phase==='rec'||phase==='saving'||vidPlaying)return;vidReplays--;setReplayBtn();vidPlaying=playVideo(exam.curVideo);await vidPlaying;vidPlaying=null;setReplayBtn();setMsg('⏳ Chuẩn bị trả lời…')};
 $('btnCC').onclick=()=>{cc=!cc;$('btnCC').classList.toggle('on',cc);if($('vCap').textContent&&$('vPlay').classList.contains('hidden'))$('vCap').classList.toggle('hidden',!cc)};
-$('btnQuit').onclick=()=>modal('Em muốn thoát bài thi? Các câu đã ghi âm sẽ mất.',[['Ở lại làm tiếp','g',null],['Thoát','w',()=>{exam.quit=true;finishEarly();if('speechSynthesis' in window)speechSynthesis.cancel();buildHome();show('scrHome')}]]);
+$('btnQuit').onclick=()=>modal('Em muốn thoát bài thi? Các câu đã ghi âm sẽ mất.',[['Ở lại làm tiếp','g',null],['Thoát','w',()=>{exam.quit=true;finishEarly();stopVoice();buildHome();show('scrHome')}]]);
 $('btnSubmit').onclick=()=>{const miss=answers.filter(a=>!a||(a.dur||0)<2).length; const go=()=>{modal('<div style="text-align:center;font-size:17px">🤖 <b>AI đang chấm bài…</b><br><span class="mut">Đang tổng hợp điểm Phát âm, Ngữ pháp, Từ vựng, Trôi chảy</span></div>',[]);setTimeout(()=>{$('modal').classList.add('hidden');buildResult();show('scrResult')},1800)};
   if(miss) modal(`Còn <b>${miss}</b> câu chưa trả lời hoặc quá ngắn. Em vẫn nộp bài?`,[['Ở lại sửa','g',null],['Nộp bài','w',go]]); else go()};
 $('btnAgain').onclick=()=>prepare(exam.mode==='thi'?realExam(exam.src):exam.unit?unitExam(exam.unit):(exam.title.startsWith('Đề')?mockExam():introExam()));
